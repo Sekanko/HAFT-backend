@@ -20,7 +20,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @RequestMapping("/api/chats")
 public class ChatController {
-    private ChatService chatService;
+    private final ChatService chatService;
 
     @PostMapping("/direct")
     public ResponseEntity<DirectChatResponse> createDirectChat(

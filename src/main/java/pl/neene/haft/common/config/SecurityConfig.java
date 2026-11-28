@@ -27,10 +27,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/patterns").permitAll()
                         .requestMatchers("/api/patterns/**").authenticated()
                         .requestMatchers("/api/friend/**").authenticated()
-                        .requestMatchers("/api/users/").permitAll()
-                        .requestMatchers("/api/users/search").permitAll()
+                        .requestMatchers("/api/users/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()
+                        .requestMatchers("/api/chats", "/api/chats/**").authenticated()
                 )
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)

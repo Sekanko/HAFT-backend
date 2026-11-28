@@ -28,7 +28,7 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
         FROM Friendship f
         JOIN FETCH f.sender
         JOIN FETCH f.receiver
-        WHERE f.receiver.id = :userId 
+        WHERE f.receiver.id = :userId
         OR (f.sender.id = :userId AND f.status = FriendshipStatus.ACCEPTED)
     """)
     List<Friendship> findInvitesAndFriends(UUID userId);
@@ -36,7 +36,7 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
     @Query("""
     SELECT COUNT (f) > 0
     FROM Friendship f
-    WHERE f.status = :starus
+    WHERE f.status = :status
     AND ((f.receiver.id = :a AND f.sender.id = :b) OR (f.receiver.id = :b AND f.sender.id = :a))
 """)
     boolean existsByUsersIdsAndStatus(@Param("a") UUID userAId, @Param("b") UUID userBId, @Param("status") FriendshipStatus status);

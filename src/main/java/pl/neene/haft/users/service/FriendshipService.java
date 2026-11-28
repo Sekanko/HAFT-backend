@@ -84,8 +84,8 @@ public class FriendshipService {
                 );
 
         return new InvitesAndFriendsResponse(
-                usersByFriendshipStatus.get(FriendshipStatus.PENDING),
-                usersByFriendshipStatus.get(FriendshipStatus.ACCEPTED)
+                usersByFriendshipStatus.getOrDefault(FriendshipStatus.PENDING, List.of()),
+                usersByFriendshipStatus.getOrDefault(FriendshipStatus.ACCEPTED, List.of())
         );
     }
 

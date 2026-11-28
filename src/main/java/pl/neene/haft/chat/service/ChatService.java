@@ -65,10 +65,12 @@ public class ChatService {
     @Transactional
     public ChatMessageResponse sendMessage(UUID userId, UUID chatId, String message, byte[] img){
         //todo custom exceptions
-        if (message == null && img == null) throw new IllegalArgumentException();
+        boolean isMessageNotReal = message == null || message.isBlank();
+        message = isMessageNotReal ? null : message.trim();
+
+        if (isMessageNotReal && img == null) throw new IllegalArgumentException();
         ChatParticipant participant = participantRepository.findByUser_IdAndChatRoom_Id(userId, chatId).orElseThrow();
 
-        if (message != null) message = message.trim();
         String imgKey = img == null ? null : "chat/" + chatId + "/" + UUID.randomUUID() + ".png";
 
         ChatRoom chatRoom = chatRoomRepository.getReferenceById(chatId);
@@ -81,12 +83,13 @@ public class ChatService {
         );
 
         chatRoomRepository.updateLastMessageAt(chatId, chatMessage.getCreatedAt());
+        participantRepository.updateLastReadAt(userId, chatId, chatMessage.getCreatedAt());
 
         if (imgKey != null){
             s3Service.store(img, imgKey, false);
         }
 
-        ChatMessageResponse result = toChatMessageResponse(chatMessage, chatId, userId);
+        ChatMessageResponse result = toChatMessageResponse(chatMessage, chatId);
         applicationEventPublisher.publishEvent(new ChatMessageSentEvent(chatId, result));
 
         return result;
@@ -106,7 +109,7 @@ public class ChatService {
 
         List<ChatMessageResponse> messages = sliceMessages.getContent()
                 .stream()
-                .map((msg) -> toChatMessageResponse(msg, userId, chatId))
+                .map((msg) -> toChatMessageResponse(msg, chatId))
                 .toList();
 
         return new ChatHistoryResponse(messages, sliceMessages.hasNext());
@@ -135,12 +138,12 @@ public class ChatService {
             throw new RuntimeException();
     }
 
-    private ChatMessageResponse toChatMessageResponse(ChatMessage chatMessage, UUID chatId, UUID userId){
+    private ChatMessageResponse toChatMessageResponse(ChatMessage chatMessage, UUID chatId){
         String imgKey = chatMessage.getImageKey();
         return new ChatMessageResponse(
                 chatMessage.getUuid(),
                 chatId,
-                userId,
+                chatMessage.getSender().getId(),
                 chatMessage.getContent(),
                 imgKey == null ? null : s3Service.generateUrl(imgKey, false),
                 chatMessage.getCreatedAt()

@@ -1,0 +1,38 @@
+package pl.neene.haft.forum.controller;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import pl.neene.haft.forum.records.CreatePostRequest;
+import pl.neene.haft.forum.records.CreatePostResponse;
+import pl.neene.haft.forum.service.PostService;
+
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/posts")
+public class PostController {
+    private final PostService postService;
+
+    @PostMapping("/create")
+    public ResponseEntity<CreatePostResponse> createPost(
+            @AuthenticationPrincipal UUID userId,
+            @RequestParam("metadata") CreatePostRequest metadata,
+            @RequestParam("img") MultipartFile image
+    ){
+        try {
+             byte[] bytes = image.getBytes();
+            CreatePostResponse response = postService.createPost(userId, metadata, bytes);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (Exception e){
+            throw  new IllegalArgumentException();
+        }
+    }
+}

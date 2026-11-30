@@ -10,7 +10,10 @@ import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.records.CreatePostRequest;
 import pl.neene.haft.forum.records.CreatePostResponse;
+import pl.neene.haft.forum.records.PostInfo;
 import pl.neene.haft.forum.repository.PostRepository;
+import pl.neene.haft.users.records.BasicUserInfo;
+import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.UUID;
 
@@ -18,8 +21,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PostService {
     private final PostRepository postRepository;
-    private final NeeNeUserRepository userRepository;
     private final S3Service s3Service;
+    private final NeeNeUserService userService;
 
     @Transactional
     public CreatePostResponse createPost(UUID userId, CreatePostRequest request, byte[] image) {
@@ -28,7 +31,7 @@ public class PostService {
 
         s3Service.store(image, getPostImgS3PathFromKey(imgKey), true);
 
-        NeeNeUser user = userRepository.getReferenceById(userId);
+        NeeNeUser user = userService.getReference(userId);
         Post post =  new Post()
                 .setAuthor(user)
                 .setGroup(null)
@@ -45,6 +48,27 @@ public class PostService {
         if (isContentNotValid && image == null) throw new RuntimeException();
 
         return isContentNotValid ? null : content;
+    }
+
+    public PostInfo getPostById(UUID id) {
+        Post post = postRepository.findWithUserById(id).orElseThrow();
+        NeeNeUser author = post.getAuthor();
+        BasicUserInfo authorInfo = new BasicUserInfo(
+                author.getId(),
+                author.getFirstName(),
+                author.getLastName(),
+                userService.getAvatarUrl(author.getAvatarKey())
+        );
+
+        return new PostInfo(
+                post.getId(),
+                authorInfo,
+                post.getContent(),
+                s3Service.generateUrl(
+                        getPostImgS3PathFromKey(post.getImgKey()),
+                        true
+                )
+        );
     }
 
     private String getPostImgS3PathFromKey(String imgKey){

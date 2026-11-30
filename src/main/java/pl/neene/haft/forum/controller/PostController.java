@@ -4,13 +4,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.forum.records.CreatePostRequest;
 import pl.neene.haft.forum.records.CreatePostResponse;
+import pl.neene.haft.forum.records.PostInfo;
 import pl.neene.haft.forum.service.PostService;
 
 import java.util.UUID;
@@ -34,5 +32,11 @@ public class PostController {
         } catch (Exception e){
             throw  new IllegalArgumentException();
         }
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<PostInfo> getPost(@PathVariable UUID id){
+        PostInfo response = postService.getPostById(id);
+        return ResponseEntity.ok(response);
     }
 }

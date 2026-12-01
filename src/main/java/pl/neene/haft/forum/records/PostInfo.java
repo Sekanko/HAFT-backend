@@ -1,5 +1,6 @@
 package pl.neene.haft.forum.records;
 
+import pl.neene.haft.interaction.records.InteractionStats;
 import pl.neene.haft.users.records.BasicUserInfo;
 
 import java.time.Instant;
@@ -10,6 +11,7 @@ public record PostInfo(
         BasicUserInfo author,
         String content,
         String imgUrl,
-        Instant postedAt
+        Instant postedAt,
+        InteractionStats interactions
 ) {
 }

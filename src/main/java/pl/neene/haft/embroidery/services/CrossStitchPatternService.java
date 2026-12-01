@@ -13,10 +13,13 @@ import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
+import pl.neene.haft.interaction.records.InteractionStats;
+import pl.neene.haft.interaction.service.InteractionStatsService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -28,6 +31,7 @@ public class CrossStitchPatternService {
     private final S3Service s3Service;
     private final NeeNeUserRepository userRepository;
     private final NeeNeUserService userService;
+    private final InteractionStatsService statsService;
 
     public CreatePatternResponse createPattern(CreatePatternRequest request, byte[] thumbnail, byte[] patternImg, UUID userId) {
         String key = UUID.randomUUID().toString();
@@ -109,18 +113,21 @@ public class CrossStitchPatternService {
                 pattern.getCanvasHeight(),
                 pattern.getCanvasWidth(),
                 pattern.getCanvasDensity(),
-                urls
+                urls,
+                statsService.forPattern(patternId, userId)
         );
     }
 
-    public Page<BasicPatternInfo> getPattersPage(Pageable pageable) {
-        return crossStitchPatternRepository
-                .findAllPublicPatterns(pageable)
-                .map(entity -> {
+    public Page<BasicPatternInfo> getPattersPage(Pageable pageable, UUID userId) {
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findAllPublicPatterns(pageable);
+        Map<UUID, InteractionStats> stats = statsService.forPatterns(
+                page.getContent().stream().map(CrossStitchPattern::getId).toList(), userId);
+
+        return page.map(entity -> {
                     NeeNeUser creator = entity.getCreator();
                     String fullName =  creator.getFirstName() + " " + creator.getLastName();
 
-                    return new BasicPatternInfo(entity.getId(), entity.getTitle(), fullName, s3Service.generateUrl(entity.getPatternKey(), Visibility.PUBLIC.isPublic()));
+                    return new BasicPatternInfo(entity.getId(), entity.getTitle(), fullName, s3Service.generateUrl(entity.getPatternKey(), Visibility.PUBLIC.isPublic()), stats.get(entity.getId()));
                 });
     }
 

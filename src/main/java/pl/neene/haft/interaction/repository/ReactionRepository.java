@@ -5,7 +5,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.interaction.model.Reaction;
 import pl.neene.haft.interaction.model.ReactionCountView;
+import pl.neene.haft.interaction.model.TargetReactionCountView;
+import pl.neene.haft.interaction.model.TargetReactionView;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,4 +33,34 @@ public interface ReactionRepository extends JpaRepository<Reaction, UUID> {
         GROUP BY r.type
     """)
     List<ReactionCountView> countByPattern(@Param("patternId") UUID patternId);
+
+    @Query("""
+        SELECT r.post.id AS targetId, r.type AS type, COUNT(r) AS count
+        FROM Reaction r
+        WHERE r.post.id IN :postIds
+        GROUP BY r.post.id, r.type
+    """)
+    List<TargetReactionCountView> countByPosts(@Param("postIds") Collection<UUID> postIds);
+
+    @Query("""
+        SELECT r.pattern.id AS targetId, r.type AS type, COUNT(r) AS count
+        FROM Reaction r
+        WHERE r.pattern.id IN :patternIds
+        GROUP BY r.pattern.id, r.type
+    """)
+    List<TargetReactionCountView> countByPatterns(@Param("patternIds") Collection<UUID> patternIds);
+
+    @Query("""
+        SELECT r.post.id AS targetId, r.type AS type
+        FROM Reaction r
+        WHERE r.user.id = :userId AND r.post.id IN :postIds
+    """)
+    List<TargetReactionView> findUserReactionsOnPosts(@Param("userId") UUID userId, @Param("postIds") Collection<UUID> postIds);
+
+    @Query("""
+        SELECT r.pattern.id AS targetId, r.type AS type
+        FROM Reaction r
+        WHERE r.user.id = :userId AND r.pattern.id IN :patternIds
+    """)
+    List<TargetReactionView> findUserReactionsOnPatterns(@Param("userId") UUID userId, @Param("patternIds") Collection<UUID> patternIds);
 }

@@ -42,3 +42,10 @@ CREATE UNIQUE INDEX uq_reaction_user_post ON reaction (user_id, post_id) WHERE p
 CREATE UNIQUE INDEX uq_reaction_user_pattern ON reaction (user_id, pattern_id) WHERE pattern_id IS NOT NULL;
 CREATE INDEX idx_reaction_post ON reaction (post_id, type) WHERE post_id IS NOT NULL;
 CREATE INDEX idx_reaction_pattern ON reaction (pattern_id, type) WHERE pattern_id IS NOT NULL;
+
+-- changeset oskartarka:1796160000000-5
+ALTER TABLE comment
+    ADD COLUMN parent_id UUID;
+ALTER TABLE comment
+    ADD CONSTRAINT fk_comment_on_parent FOREIGN KEY (parent_id) REFERENCES comment (id) ON DELETE CASCADE;
+CREATE INDEX idx_comment_parent ON comment (parent_id, created_at, id) WHERE parent_id IS NOT NULL;

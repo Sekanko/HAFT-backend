@@ -36,6 +36,10 @@ public class Comment {
     @JoinColumn(name = "pattern_id")
     private CrossStitchPattern pattern;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private Comment parent;
+
     @Column(nullable = false, columnDefinition = "text")
     private String content;
 

@@ -8,10 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import pl.neene.haft.forum.records.EditPostResponse;
-import pl.neene.haft.forum.records.ForumPostRequest;
-import pl.neene.haft.forum.records.CreatePostResponse;
-import pl.neene.haft.forum.records.PostInfo;
+import pl.neene.haft.forum.records.*;
 import pl.neene.haft.forum.service.PostService;
 
 import java.util.List;
@@ -71,11 +68,31 @@ public class PostController {
     }
 
     @GetMapping
-    public ResponseEntity<List<PostInfo>> getPostList(
+    public ResponseEntity<PostSliceResponse> getPostList(
             @AuthenticationPrincipal UUID userId,
             Pageable pageable
     ){
-        List<PostInfo> posts = postService.getPosts(userId, pageable);
+        PostSliceResponse posts = postService.getPosts(userId, pageable);
         return ResponseEntity.ok(posts);
     }
+
+    @GetMapping("/group/{groupId}")
+    public ResponseEntity<PostSliceResponse> getGroupPost(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID groupId,
+            Pageable pageable
+    ){
+        PostSliceResponse posts = postService.getGroupPosts(userId, groupId, pageable);
+        return ResponseEntity.ok(posts);
+    }
+    @GetMapping("/user/{authorId}")
+    public ResponseEntity<PostSliceResponse> getUserPost(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID authorId,
+            Pageable pageable
+    ){
+        PostSliceResponse posts = postService.getUserPosts(userId, authorId, pageable);
+        return ResponseEntity.ok(posts);
+    }
+
 }

@@ -9,10 +9,7 @@ import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostView;
-import pl.neene.haft.forum.records.EditPostResponse;
-import pl.neene.haft.forum.records.ForumPostRequest;
-import pl.neene.haft.forum.records.CreatePostResponse;
-import pl.neene.haft.forum.records.PostInfo;
+import pl.neene.haft.forum.records.*;
 import pl.neene.haft.forum.repository.PostRepository;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
@@ -98,9 +95,30 @@ public class PostService {
         s3Service.deleteObject(post.getImgKey(), true);
     }
 
-    public List<PostInfo> getPosts(UUID userId, Pageable pageable) {
+    public PostSliceResponse getPosts(UUID userId, Pageable pageable) {
         Slice<PostView> slice = postRepository.findFeed(userId, pageable);
-        return slice.stream().map(this::postInfoFromView).toList();
+        return new PostSliceResponse(
+                postViewSliceToInfoList(slice),
+                slice.hasNext()
+        );
+    }
+
+    public PostSliceResponse getGroupPosts(UUID userId, UUID groupId, Pageable pageable){
+        if (!groupService.isMember(groupId, userId)) throw new RuntimeException();
+
+        Slice<PostView> slice = postRepository.findByGroup(groupId, pageable);
+        return new PostSliceResponse(
+                postViewSliceToInfoList(slice),
+                slice.hasNext()
+        );
+    }
+
+    public PostSliceResponse getUserPosts(UUID userId, UUID authorId, Pageable pageable) {
+        Slice<PostView> slice = postRepository.findByAuthor(userId, authorId, pageable);
+        return new PostSliceResponse(
+                postViewSliceToInfoList(slice),
+                slice.hasNext()
+        );
     }
 
     private String validateRequestAndReturnContent(String content, byte[] image){
@@ -113,6 +131,10 @@ public class PostService {
 
     private String getPostImgS3PathFromKey(String imgKey){
         return  "/posts/" + imgKey + ".png";
+    }
+
+    private List<PostInfo> postViewSliceToInfoList(Slice<PostView> slice){
+        return slice.stream().map(this::postInfoFromView).toList();
     }
 
     private BasicUserInfo userInfoFromAuthor(NeeNeUser author){

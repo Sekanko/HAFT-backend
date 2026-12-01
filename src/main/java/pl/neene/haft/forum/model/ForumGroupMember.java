@@ -18,10 +18,13 @@ public class ForumGroupMember {
     @EmbeddedId
     private ForumGroupMemberId id;
 
+    // @MapsId: relacja i pole z @EmbeddedId współdzielą tę samą kolumnę (bez tego user_id był mapowany dwa razy)
+    @MapsId("forumGroupId")
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "group_id")
+    @JoinColumn(name = "forum_group_id")
     private ForumGroup group;
 
+    @MapsId("userId")
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private NeeNeUser user;

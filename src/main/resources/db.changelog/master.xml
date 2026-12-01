@@ -13,4 +13,5 @@
     <include file="/db.changelog/changes/006-enable-pg-trgm-extension.sql"/>
     <include file="/db.changelog/changes/007-create-chat-related-tables.sql"/>
     <include file="db.changelog/changes/008-create-forum-and-post.sql"/>
+    <include file="db.changelog/changes/009-fix-forum-group-member-group-column.sql"/>
 </databaseChangeLog>

@@ -89,6 +89,8 @@ public class S3Service {
     }
 
     public String generateUrl(String key, boolean isPublic){
+        if (key == null || key.isBlank()) return null;
+
         if(isPublic){
             return s3PublicEndpoint + "/" + publicGalleryBucketName + "/" + key;
         }

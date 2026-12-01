@@ -16,7 +16,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-@Table("post")
+@Table(name = "post")
 @Accessors(chain = true)
 public class Post {
     @Id
@@ -31,6 +31,7 @@ public class Post {
     @JoinColumn(name = "group_id")
     private ForumGroup group;
 
+    @Column(columnDefinition = "text")
     private String content;
 
     private String imgKey;

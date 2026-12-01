@@ -2,11 +2,17 @@ package pl.neene.haft.forum.service;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.neene.haft.auth.model.NeeNeUser;
+import pl.neene.haft.common.exceptions.BadRequestException;
 import pl.neene.haft.common.services.S3Service;
+import pl.neene.haft.forum.exceptions.PostNotFoundException;
+import pl.neene.haft.forum.model.ForumGroup;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostView;
 import pl.neene.haft.forum.records.*;
@@ -17,9 +23,12 @@ import pl.neene.haft.users.service.NeeNeUserService;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PostService {
+    private static final String POST_NOT_FOUND = "Cannot find post with provided id";
+
     private final PostRepository postRepository;
     private final S3Service s3Service;
     private final NeeNeUserService userService;
@@ -27,117 +36,139 @@ public class PostService {
 
     @Transactional
     public CreatePostResponse createPost(UUID userId, ForumPostRequest request, byte[] image) {
-        String content = validateRequestAndReturnContent(request.content(), image);
-        String imgKey = UUID.randomUUID().toString();
+        String content = contentOrNull(request);
+        if (content == null && image == null) throw new BadRequestException("Post must contain text or image");
 
-        s3Service.store(image, getPostImgS3PathFromKey(imgKey), true);
+        ForumGroup group = groupService.getGroupForPosting(request == null ? null : request.groupId(), userId);
+        String imgKey = image == null ? null : UUID.randomUUID().toString();
 
         NeeNeUser user = userService.getReference(userId);
-        Post post =  new Post()
+        Post post = new Post()
                 .setAuthor(user)
-                .setGroup(groupService.getReference(request.groupId()))
+                .setGroup(group)
                 .setContent(content)
                 .setImgKey(imgKey);
 
         UUID postId = postRepository.save(post).getId();
+
+        if (imgKey != null) {
+            s3Service.store(image, getPostImgS3PathFromKey(imgKey), true);
+            deleteImageIfRolledBack(imgKey);
+        }
         return new CreatePostResponse(postId);
     }
 
     @Transactional
     public EditPostResponse editPost(UUID userId, UUID postId, ForumPostRequest request, byte[] image) {
-        String content = validateRequestAndReturnContent(request.content(), image);
+        String content = contentOrNull(request);
+        if (content == null && image == null) throw new BadRequestException("Nothing to edit: provide text or image");
 
-        Post post = postRepository.findById(postId).orElseThrow();
+        Post post = postRepository.findById(postId)
+                .filter(p -> p.getAuthor().getId().equals(userId))
+                .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
+
         if (content != null) post.setContent(content);
         if (image != null) {
-            String newImgKey = UUID.randomUUID().toString();
             String oldKey = post.getImgKey();
-            post.setImgKey(newImgKey);
-            s3Service.store(image, getPostImgS3PathFromKey(newImgKey), true);
+            String newKey = UUID.randomUUID().toString();
 
-            try {
-                postRepository.save(post);
-            } catch (RuntimeException e){
-                s3Service.deleteObject(newImgKey, true);
-            }
+            s3Service.store(image, getPostImgS3PathFromKey(newKey), true);
+            deleteImageIfRolledBack(newKey);
+            deleteImageAfterCommit(oldKey);
 
-            s3Service.deleteObject(oldKey, true);
+            post.setImgKey(newKey);
         }
         return new EditPostResponse(postId);
     }
 
-    public PostInfo getPostById(UUID id) {
-        Post post = postRepository.findWithUserById(id).orElseThrow();
-        NeeNeUser author = post.getAuthor();
-        BasicUserInfo authorInfo = userInfoFromAuthor(author);
+    public PostInfo getPostById(UUID userId, UUID postId) {
+        Post post = postRepository.findVisibleById(postId, userId)
+                .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
 
         return new PostInfo(
                 post.getId(),
-                authorInfo,
+                userInfoFromAuthor(post.getAuthor()),
                 post.getContent(),
-                s3Service.generateUrl(
-                        getPostImgS3PathFromKey(post.getImgKey()),
-                        true
-                ),
+                getPostImgUrl(post.getImgKey()),
                 post.getCreatedAt()
         );
     }
 
     @Transactional
     public void deletePostById(UUID userId, UUID postId) {
-        Post post = postRepository.findById(postId).orElseThrow();
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
+
         boolean isAllowed =
                 post.getAuthor().getId().equals(userId)
                 || (post.getGroup() != null && groupService.isModerator(post.getGroup().getId(), userId));
+        if (!isAllowed) throw new PostNotFoundException(POST_NOT_FOUND);
 
-        if (!isAllowed) throw new RuntimeException("Post not found");
-
-        s3Service.deleteObject(post.getImgKey(), true);
+        postRepository.delete(post);
+        deleteImageAfterCommit(post.getImgKey());
     }
 
     public PostSliceResponse getPosts(UUID userId, Pageable pageable) {
-        Slice<PostView> slice = postRepository.findFeed(userId, pageable);
-        return new PostSliceResponse(
-                postViewSliceToInfoList(slice),
-                slice.hasNext()
-        );
+        return toSliceResponse(postRepository.findFeed(userId, pageable));
     }
 
-    public PostSliceResponse getGroupPosts(UUID userId, UUID groupId, Pageable pageable){
-        if (!groupService.isMember(groupId, userId)) throw new RuntimeException();
-
-        Slice<PostView> slice = postRepository.findByGroup(groupId, pageable);
-        return new PostSliceResponse(
-                postViewSliceToInfoList(slice),
-                slice.hasNext()
-        );
+    public PostSliceResponse getGroupPosts(UUID userId, UUID groupId, Pageable pageable) {
+        groupService.assertCanRead(groupId, userId);
+        return toSliceResponse(postRepository.findByGroup(groupId, pageable));
     }
 
     public PostSliceResponse getUserPosts(UUID userId, UUID authorId, Pageable pageable) {
-        Slice<PostView> slice = postRepository.findByAuthor(userId, authorId, pageable);
-        return new PostSliceResponse(
-                postViewSliceToInfoList(slice),
-                slice.hasNext()
-        );
+        return toSliceResponse(postRepository.findByAuthor(authorId, userId, pageable));
     }
 
-    private String validateRequestAndReturnContent(String content, byte[] image){
-        boolean isContentNotValid = content == null || content.isBlank();
-        //todo custom exceptions
-        if (isContentNotValid && image == null) throw new RuntimeException();
-
-        return isContentNotValid ? null : content;
+    //helpers
+    private static String contentOrNull(ForumPostRequest request) {
+        String content = request == null ? null : request.content();
+        return content == null || content.isBlank() ? null : content;
     }
 
-    private String getPostImgS3PathFromKey(String imgKey){
-        return  "/posts/" + imgKey + ".png";
+    private void deleteImageIfRolledBack(String imgKey) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) deleteImageQuietly(imgKey);
+            }
+        });
     }
 
-    private List<PostInfo> postViewSliceToInfoList(Slice<PostView> slice){
-        return slice.stream().map(this::postInfoFromView).toList();
+    private void deleteImageAfterCommit(String imgKey) {
+        if (imgKey == null) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteImageQuietly(imgKey);
+            }
+        });
     }
 
-    private BasicUserInfo userInfoFromAuthor(NeeNeUser author){
+    private void deleteImageQuietly(String imgKey) {
+        try {
+            s3Service.deleteObject(getPostImgS3PathFromKey(imgKey), true);
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete post image {} from S3", imgKey, e);
+        }
+    }
+
+    private static String getPostImgS3PathFromKey(String imgKey) {
+        return imgKey == null ? null : "posts/" + imgKey + ".png";
+    }
+
+    private String getPostImgUrl(String imgKey) {
+        return imgKey == null ? null : s3Service.generateUrl(getPostImgS3PathFromKey(imgKey), true);
+    }
+
+    // mappers
+    private PostSliceResponse toSliceResponse(Slice<PostView> slice) {
+        List<PostInfo> posts = slice.stream().map(this::postInfoFromView).toList();
+        return new PostSliceResponse(posts, slice.hasNext());
+    }
+
+    private BasicUserInfo userInfoFromAuthor(NeeNeUser author) {
         return new BasicUserInfo(
                 author.getId(),
                 author.getFirstName(),
@@ -146,15 +177,12 @@ public class PostService {
         );
     }
 
-    private PostInfo postInfoFromView(PostView view){
+    private PostInfo postInfoFromView(PostView view) {
         return new PostInfo(
                 view.getId(),
                 userInfoFromAuthor(view.getAuthor()),
                 view.getContent(),
-                s3Service.generateUrl(
-                        getPostImgS3PathFromKey(view.getImgKey()),
-                        true
-                ),
+                getPostImgUrl(view.getImgKey()),
                 view.getCreatedAt()
         );
     }

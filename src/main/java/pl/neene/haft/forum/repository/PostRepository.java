@@ -17,7 +17,24 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @EntityGraph(attributePaths = "author")
     Optional<Post> findWithUserById(UUID id);
 
-    long deleteByIdAndAuthor_id(UUID id, UUID authorId);
+    @Query("""
+    SELECT p FROM Post p
+    JOIN FETCH p.author
+    LEFT JOIN p.group g
+    WHERE p.id = :id
+      AND (
+            g IS NULL
+         OR g.visibility = ForumGroupVisibility.PUBLIC
+         OR EXISTS (
+              SELECT 1 FROM ForumGroupMember m
+              WHERE m.group.id = g.id AND m.user.id = :userId
+            )
+      )
+    """)
+    Optional<Post> findVisibleById(
+            @Param("id") UUID id,
+            @Param("userId") UUID userId
+    );
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,

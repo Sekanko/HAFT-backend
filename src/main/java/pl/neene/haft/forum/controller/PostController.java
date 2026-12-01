@@ -1,9 +1,10 @@
 package pl.neene.haft.forum.controller;
 
-import jakarta.websocket.server.PathParam;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.forum.records.*;
 import pl.neene.haft.forum.service.PostService;
 
-import java.util.List;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 
 @RestController
@@ -20,41 +22,33 @@ import java.util.UUID;
 public class PostController {
     private final PostService postService;
 
-    @PostMapping("/create")
+    @PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CreatePostResponse> createPost(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam("metadata") ForumPostRequest metadata,
-            @RequestParam("img") MultipartFile image
+            @Valid @RequestPart(value = "metadata", required = false) ForumPostRequest metadata,
+            @RequestPart(value = "img", required = false) MultipartFile image
     ){
-        try {
-            byte[] bytes = image.getBytes();
-            CreatePostResponse response = postService.createPost(userId, metadata, bytes);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
-        } catch (Exception e){
-            throw new IllegalArgumentException();
-        }
+        CreatePostResponse response = postService.createPost(userId, metadata, toBytes(image));
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
-    @PatchMapping("/{postId}")
+
+    @PatchMapping(value = "/{postId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<EditPostResponse> editPost(
             @AuthenticationPrincipal UUID userId,
             @PathVariable UUID postId,
-            @RequestParam("metadata") ForumPostRequest metadata,
-            @RequestParam("img") MultipartFile image
+            @Valid @RequestPart(value = "metadata", required = false) ForumPostRequest metadata,
+            @RequestPart(value = "img", required = false) MultipartFile image
     ){
-        try {
-            byte[] bytes = image.getBytes();
-            EditPostResponse response = postService.editPost(userId, postId, metadata, bytes);
-            return ResponseEntity.ok(response);
-        } catch (Exception e){
-            throw new IllegalArgumentException();
-        }
+        EditPostResponse response = postService.editPost(userId, postId, metadata, toBytes(image));
+        return ResponseEntity.ok(response);
     }
 
-
-
     @GetMapping("/{id}")
-    public ResponseEntity<PostInfo> getPost(@PathVariable UUID id){
-        PostInfo response = postService.getPostById(id);
+    public ResponseEntity<PostInfo> getPost(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id
+    ){
+        PostInfo response = postService.getPostById(userId, id);
         return ResponseEntity.ok(response);
     }
 
@@ -85,6 +79,7 @@ public class PostController {
         PostSliceResponse posts = postService.getGroupPosts(userId, groupId, pageable);
         return ResponseEntity.ok(posts);
     }
+
     @GetMapping("/user/{authorId}")
     public ResponseEntity<PostSliceResponse> getUserPost(
             @AuthenticationPrincipal UUID userId,
@@ -95,4 +90,12 @@ public class PostController {
         return ResponseEntity.ok(posts);
     }
 
+    private static byte[] toBytes(MultipartFile file) {
+        if (file == null || file.isEmpty()) return null;
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 }

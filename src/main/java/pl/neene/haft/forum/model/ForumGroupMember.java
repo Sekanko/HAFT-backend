@@ -18,7 +18,6 @@ public class ForumGroupMember {
     @EmbeddedId
     private ForumGroupMemberId id;
 
-    // @MapsId: relacja i pole z @EmbeddedId współdzielą tę samą kolumnę (bez tego user_id był mapowany dwa razy)
     @MapsId("forumGroupId")
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "forum_group_id")

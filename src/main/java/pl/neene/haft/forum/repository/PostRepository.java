@@ -2,7 +2,6 @@ package pl.neene.haft.forum.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,9 +21,6 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @Modifying
     @Query("DELETE FROM Post p WHERE p.group.id = :groupId")
     int deleteAllByGroup(@Param("groupId") UUID groupId);
-
-    @EntityGraph(attributePaths = "author")
-    Optional<Post> findWithUserById(UUID id);
 
     @Query("""
     SELECT p FROM Post p

@@ -112,6 +112,10 @@ public class PostService {
         return toSliceResponse(postRepository.findFeed(userId, pageable));
     }
 
+    public PostSliceResponse getMyPosts(UUID userId, Pageable pageable) {
+        return toSliceResponse(postRepository.findMine(userId, pageable));
+    }
+
     public PostSliceResponse getGroupPosts(UUID userId, UUID groupId, Pageable pageable) {
         groupService.assertCanRead(groupId, userId);
         return toSliceResponse(postRepository.findByGroup(groupId, pageable));

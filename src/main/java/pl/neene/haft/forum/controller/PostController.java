@@ -70,6 +70,15 @@ public class PostController {
         return ResponseEntity.ok(posts);
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<PostSliceResponse> getMyPosts(
+            @AuthenticationPrincipal UUID userId,
+            Pageable pageable
+    ){
+        PostSliceResponse posts = postService.getMyPosts(userId, pageable);
+        return ResponseEntity.ok(posts);
+    }
+
     @GetMapping("/group/{groupId}")
     public ResponseEntity<PostSliceResponse> getGroupPost(
             @AuthenticationPrincipal UUID userId,

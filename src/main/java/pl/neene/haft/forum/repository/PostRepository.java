@@ -69,6 +69,16 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     """)
     Slice<PostView> findByGroup(@Param("groupId") UUID groupId, Pageable pageable);
 
+    @Query("""
+    SELECT p.id AS id, a AS author, p.content AS content,
+           p.imgKey AS imgKey, p.createdAt AS createdAt
+    FROM Post p
+    JOIN p.author a
+    WHERE a.id = :userId
+    ORDER BY p.createdAt DESC, p.id DESC
+    """)
+    Slice<PostView> findMine(@Param("userId") UUID userId, Pageable pageable);
+
 @Query("""
     SELECT p.id AS id,
            a AS author,

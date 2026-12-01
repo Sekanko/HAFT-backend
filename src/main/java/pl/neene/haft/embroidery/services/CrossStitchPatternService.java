@@ -13,6 +13,8 @@ import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
+import pl.neene.haft.users.records.BasicUserInfo;
+import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -25,6 +27,7 @@ public class CrossStitchPatternService {
     private final CrossStitchPatternRepository crossStitchPatternRepository;
     private final S3Service s3Service;
     private final NeeNeUserRepository userRepository;
+    private final NeeNeUserService userService;
 
     public CreatePatternResponse createPattern(CreatePatternRequest request, byte[] thumbnail, byte[] patternImg, UUID userId) {
         String key = UUID.randomUUID().toString();
@@ -89,11 +92,18 @@ public class CrossStitchPatternService {
     }
 
     public CrossStitchPatternResponse getPattern(UUID patternId, UUID userId) {
-        CrossStitchPattern pattern = getPatternOrThrow(patternId, userId);
+        CrossStitchPattern pattern = getReadablePatternOrThrow(patternId, userId);
         ObjectS3Url urls = getObjectUrl(pattern);
+        NeeNeUser creator = pattern.getCreator();
         log.info("Pattern retrieved: {}", patternId);
         return new CrossStitchPatternResponse(
                 patternId,
+                new BasicUserInfo(
+                        creator.getId(),
+                        creator.getFirstName(),
+                        creator.getLastName(),
+                        userService.getAvatarUrl(creator.getAvatarKey())
+                ),
                 pattern.getTitle(),
                 pattern.getVisibility(),
                 pattern.getCanvasHeight(),
@@ -139,6 +149,13 @@ public class CrossStitchPatternService {
         String patternUrl = s3Service.generateUrl(pattern.getPatternKey(), isPublic);
 
         return new ObjectS3Url(thumbnailUrl, patternUrl);
+    }
+
+    public CrossStitchPattern getReadablePatternOrThrow(UUID patternId, UUID userId){
+        return crossStitchPatternRepository.findReadableById(patternId, userId).orElseThrow(() -> {
+            log.warn("Pattern {} is not readable for user: {}", patternId, userId);
+            return new CrossStitchPatternNotFoundException("Cannot find pattern with provided id");
+        });
     }
 
     private CrossStitchPattern getPatternOrThrow(UUID patternId, UUID userId){

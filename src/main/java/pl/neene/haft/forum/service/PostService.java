@@ -81,9 +81,13 @@ public class PostService {
         return new EditPostResponse(postId);
     }
 
-    public PostInfo getPostById(UUID userId, UUID postId) {
-        Post post = postRepository.findVisibleById(postId, userId)
+    public Post getReadablePostOrThrow(UUID postId, UUID userId) {
+        return postRepository.findVisibleById(postId, userId)
                 .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
+    }
+
+    public PostInfo getPostById(UUID userId, UUID postId) {
+        Post post = getReadablePostOrThrow(postId, userId);
 
         return new PostInfo(
                 post.getId(),

@@ -14,4 +14,5 @@
     <include file="/db.changelog/changes/007-create-chat-related-tables.sql"/>
     <include file="db.changelog/changes/008-create-forum-and-post.sql"/>
     <include file="db.changelog/changes/009-fix-forum-group-member-group-column.sql"/>
+    <include file="db.changelog/changes/010-create-comment-and-reaction-tables.sql"/>
 </databaseChangeLog>

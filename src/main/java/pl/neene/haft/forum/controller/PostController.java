@@ -1,12 +1,14 @@
 package pl.neene.haft.forum.controller;
 
+import jakarta.websocket.server.PathParam;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import pl.neene.haft.forum.records.CreatePostRequest;
+import pl.neene.haft.forum.records.EditPostResponse;
+import pl.neene.haft.forum.records.ForumPostRequest;
 import pl.neene.haft.forum.records.CreatePostResponse;
 import pl.neene.haft.forum.records.PostInfo;
 import pl.neene.haft.forum.service.PostService;
@@ -22,7 +24,7 @@ public class PostController {
     @PostMapping("/create")
     public ResponseEntity<CreatePostResponse> createPost(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam("metadata") CreatePostRequest metadata,
+            @RequestParam("metadata") ForumPostRequest metadata,
             @RequestParam("img") MultipartFile image
     ){
         try {
@@ -33,6 +35,23 @@ public class PostController {
             throw new IllegalArgumentException();
         }
     }
+    @PatchMapping("/{postId}")
+    public ResponseEntity<EditPostResponse> editPost(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID postId,
+            @RequestParam("metadata") ForumPostRequest metadata,
+            @RequestParam("img") MultipartFile image
+    ){
+        try {
+            byte[] bytes = image.getBytes();
+            EditPostResponse response = postService.editPost(userId, postId, metadata, bytes);
+            return ResponseEntity.ok(response);
+        } catch (Exception e){
+            throw new IllegalArgumentException();
+        }
+    }
+
+
 
     @GetMapping("/{id}")
     public ResponseEntity<PostInfo> getPost(@PathVariable UUID id){

@@ -6,7 +6,8 @@ import org.springframework.stereotype.Service;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.forum.model.Post;
-import pl.neene.haft.forum.records.CreatePostRequest;
+import pl.neene.haft.forum.records.EditPostResponse;
+import pl.neene.haft.forum.records.ForumPostRequest;
 import pl.neene.haft.forum.records.CreatePostResponse;
 import pl.neene.haft.forum.records.PostInfo;
 import pl.neene.haft.forum.repository.PostRepository;
@@ -24,7 +25,7 @@ public class PostService {
     private final ForumGroupService groupService;
 
     @Transactional
-    public CreatePostResponse createPost(UUID userId, CreatePostRequest request, byte[] image) {
+    public CreatePostResponse createPost(UUID userId, ForumPostRequest request, byte[] image) {
         String content = validateRequestAndReturnContent(request.content(), image);
         String imgKey = UUID.randomUUID().toString();
 
@@ -39,6 +40,29 @@ public class PostService {
 
         UUID postId = postRepository.save(post).getId();
         return new CreatePostResponse(postId);
+    }
+
+    @Transactional
+    public EditPostResponse editPost(UUID userId, UUID postId, ForumPostRequest request, byte[] image) {
+        String content = validateRequestAndReturnContent(request.content(), image);
+
+        Post post = postRepository.findById(postId).orElseThrow();
+        if (content != null) post.setContent(content);
+        if (image != null) {
+            String newImgKey = UUID.randomUUID().toString();
+            String oldKey = post.getImgKey();
+            post.setImgKey(newImgKey);
+            s3Service.store(image, getPostImgS3PathFromKey(newImgKey), true);
+
+            try {
+                postRepository.save(post);
+            } catch (RuntimeException e){
+                s3Service.deleteObject(newImgKey, true);
+            }
+
+            s3Service.deleteObject(oldKey, true);
+        }
+        return new EditPostResponse(postId);
     }
 
     public PostInfo getPostById(UUID id) {

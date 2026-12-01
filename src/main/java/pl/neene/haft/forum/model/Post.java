@@ -43,4 +43,6 @@ public class Post {
     @UpdateTimestamp
     @Column(nullable = false)
     private Instant updatedAt;
+
+    private Instant editedAt;
 }

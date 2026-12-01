@@ -2,20 +2,25 @@ package pl.neene.haft.forum.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.forum.enums.ForumGroupVisibility;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostView;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface PostRepository extends JpaRepository<Post, UUID> {
-    @EntityGraph(attributePaths = "author")
-    Optional<Post> findWithUserById(UUID id);
+    @Query("SELECT p.imgKey FROM Post p WHERE p.group.id = :groupId AND p.imgKey IS NOT NULL")
+    List<String> findImgKeysByGroup(@Param("groupId") UUID groupId);
+
+    @Modifying
+    @Query("DELETE FROM Post p WHERE p.group.id = :groupId")
+    int deleteAllByGroup(@Param("groupId") UUID groupId);
 
     @Query("""
     SELECT p FROM Post p
@@ -38,7 +43,8 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt
+           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
     LEFT JOIN p.group g
@@ -61,19 +67,23 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt
+           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
-    WHERE p.group.id = :groupId
+    LEFT JOIN p.group g
+    WHERE g.id = :groupId
     ORDER BY p.createdAt DESC, p.id DESC
     """)
     Slice<PostView> findByGroup(@Param("groupId") UUID groupId, Pageable pageable);
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt
+           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
+    LEFT JOIN p.group g
     WHERE a.id = :userId
     ORDER BY p.createdAt DESC, p.id DESC
     """)
@@ -84,7 +94,10 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
            a AS author,
            p.content AS content,
            p.imgKey AS imgKey,
-           p.createdAt AS createdAt
+           p.createdAt AS createdAt,
+           p.editedAt AS editedAt,
+           g.id AS groupId,
+           g.name AS groupName
     FROM Post p
     JOIN p.author a
     LEFT JOIN p.group g

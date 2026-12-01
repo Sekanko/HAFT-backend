@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 public class FriendshipService {
     private final FriendshipRepository friendshipRepository;
     private final NeeNeUserRepository neeNeUserRepository;
+    private final NeeNeUserService userService;
 
     public AddFriendResponse createFriendRequest(AddFriendRequest addFriendRequest, UUID senderId) {
         UUID receiverId = addFriendRequest.receiverId();
@@ -108,6 +109,6 @@ public class FriendshipService {
     }
 
     private BasicUserInfo mapEntityUserToBasicUserInfo(NeeNeUser user){
-        return new BasicUserInfo(user.getId(), user.getFirstName(), user.getLastName(), user.getAvatarKey());
+        return userService.toBasicUserInfo(user);
     }
 }

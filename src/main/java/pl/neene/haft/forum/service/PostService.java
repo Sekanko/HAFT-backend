@@ -15,12 +15,16 @@ import pl.neene.haft.forum.exceptions.PostNotFoundException;
 import pl.neene.haft.forum.model.ForumGroup;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostView;
-import pl.neene.haft.forum.records.*;
+import pl.neene.haft.forum.records.post.*;
 import pl.neene.haft.forum.repository.PostRepository;
+import pl.neene.haft.interaction.records.InteractionStats;
+import pl.neene.haft.interaction.service.InteractionStatsService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -33,6 +37,7 @@ public class PostService {
     private final S3Service s3Service;
     private final NeeNeUserService userService;
     private final ForumGroupService groupService;
+    private final InteractionStatsService statsService;
 
     @Transactional
     public CreatePostResponse createPost(UUID userId, ForumPostRequest request, byte[] image) {
@@ -68,6 +73,7 @@ public class PostService {
                 .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
 
         if (content != null) post.setContent(content);
+        post.setEditedAt(Instant.now());
         if (image != null) {
             String oldKey = post.getImgKey();
             String newKey = UUID.randomUUID().toString();
@@ -81,16 +87,23 @@ public class PostService {
         return new EditPostResponse(postId);
     }
 
-    public PostInfo getPostById(UUID userId, UUID postId) {
-        Post post = postRepository.findVisibleById(postId, userId)
+    public Post getReadablePostOrThrow(UUID postId, UUID userId) {
+        return postRepository.findVisibleById(postId, userId)
                 .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
+    }
+
+    public PostInfo getPostById(UUID userId, UUID postId) {
+        Post post = getReadablePostOrThrow(postId, userId);
 
         return new PostInfo(
                 post.getId(),
                 userInfoFromAuthor(post.getAuthor()),
+                post.getGroup() == null ? null : new PostGroupInfo(post.getGroup().getId(), post.getGroup().getName()),
                 post.getContent(),
                 getPostImgUrl(post.getImgKey()),
-                post.getCreatedAt()
+                post.getCreatedAt(),
+                post.getEditedAt(),
+                statsService.forPost(post.getId(), userId)
         );
     }
 
@@ -108,21 +121,28 @@ public class PostService {
         deleteImageAfterCommit(post.getImgKey());
     }
 
+    @Transactional
+    public void deleteAllInGroup(UUID groupId) {
+        List<String> imgKeys = postRepository.findImgKeysByGroup(groupId);
+        postRepository.deleteAllByGroup(groupId);
+        imgKeys.forEach(this::deleteImageAfterCommit);
+    }
+
     public PostSliceResponse getPosts(UUID userId, Pageable pageable) {
-        return toSliceResponse(postRepository.findFeed(userId, pageable));
+        return toSliceResponse(postRepository.findFeed(userId, pageable), userId);
     }
 
     public PostSliceResponse getMyPosts(UUID userId, Pageable pageable) {
-        return toSliceResponse(postRepository.findMine(userId, pageable));
+        return toSliceResponse(postRepository.findMine(userId, pageable), userId);
     }
 
     public PostSliceResponse getGroupPosts(UUID userId, UUID groupId, Pageable pageable) {
         groupService.assertCanRead(groupId, userId);
-        return toSliceResponse(postRepository.findByGroup(groupId, pageable));
+        return toSliceResponse(postRepository.findByGroup(groupId, pageable), userId);
     }
 
     public PostSliceResponse getUserPosts(UUID userId, UUID authorId, Pageable pageable) {
-        return toSliceResponse(postRepository.findByAuthor(authorId, userId, pageable));
+        return toSliceResponse(postRepository.findByAuthor(authorId, userId, pageable), userId);
     }
 
     //helpers
@@ -167,8 +187,9 @@ public class PostService {
     }
 
     // mappers
-    private PostSliceResponse toSliceResponse(Slice<PostView> slice) {
-        List<PostInfo> posts = slice.stream().map(this::postInfoFromView).toList();
+    private PostSliceResponse toSliceResponse(Slice<PostView> slice, UUID userId) {
+        Map<UUID, InteractionStats> stats = statsService.forPosts(slice.stream().map(PostView::getId).toList(), userId);
+        List<PostInfo> posts = slice.stream().map(view -> postInfoFromView(view, stats.get(view.getId()))).toList();
         return new PostSliceResponse(posts, slice.hasNext());
     }
 
@@ -181,13 +202,16 @@ public class PostService {
         );
     }
 
-    private PostInfo postInfoFromView(PostView view) {
+    private PostInfo postInfoFromView(PostView view, InteractionStats stats) {
         return new PostInfo(
                 view.getId(),
                 userInfoFromAuthor(view.getAuthor()),
+                view.getGroupId() == null ? null : new PostGroupInfo(view.getGroupId(), view.getGroupName()),
                 view.getContent(),
                 getPostImgUrl(view.getImgKey()),
-                view.getCreatedAt()
+                view.getCreatedAt(),
+                view.getEditedAt(),
+                stats
         );
     }
 }

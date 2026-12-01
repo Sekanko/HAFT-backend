@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Encoding;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,9 +18,9 @@ import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.services.CrossStitchPatternService;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/patterns")
 @RequiredArgsConstructor
@@ -40,13 +39,8 @@ public class CrossStitchPatternController {
             @RequestPart("thumbnail") MultipartFile thumbnail,
             @AuthenticationPrincipal UUID userId
     ){
-        try {
-            CreatePatternResponse result = crossStitchPatternService.createPattern(metadata, thumbnail.getBytes(), pattern.getBytes(), userId);
-            return ResponseEntity.status(HttpStatus.CREATED).body(result);
-        } catch (IOException e){
-            log.error("Failed to collect bytes from MultipartFile", e);
-            throw new IllegalStateException("Failed to create pattern");
-        }
+        CreatePatternResponse result = crossStitchPatternService.createPattern(metadata, toBytes(thumbnail), toBytes(pattern), userId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
     @PatchMapping("/patch/visibility/{patternId}")
@@ -76,8 +70,20 @@ public class CrossStitchPatternController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<BasicPatternInfo>> getAllPublicPatterns(@ParameterObject Pageable pageable){
-        Page<BasicPatternInfo> patterns = crossStitchPatternService.getPattersPage(pageable);
+    public ResponseEntity<Page<BasicPatternInfo>> getAllPublicPatterns(
+            @ParameterObject Pageable pageable,
+            @AuthenticationPrincipal UUID userId
+    ){
+        Page<BasicPatternInfo> patterns = crossStitchPatternService.getPattersPage(pageable, userId);
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
+    }
+
+    private static byte[] toBytes(MultipartFile file) {
+        if (file == null || file.isEmpty()) return null;
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

@@ -58,6 +58,15 @@ public class NeeNeUserService {
         return avatarKey != null ? s3Service.generateUrl(avatarKey, true) : null;
     }
 
+    public BasicUserInfo toBasicUserInfo(NeeNeUser user) {
+        return new BasicUserInfo(
+                user.getId(),
+                user.getFirstName(),
+                user.getLastName(),
+                getAvatarUrl(user.getAvatarKey())
+        );
+    }
+
     public NeeNeUser getReference(UUID id) {
         return userRepository.getReferenceById(id);
     }

@@ -1,15 +1,17 @@
-package pl.neene.haft.forum.records;
+package pl.neene.haft.interaction.records;
 
 import pl.neene.haft.users.records.BasicUserInfo;
 
 import java.time.Instant;
 import java.util.UUID;
 
-public record PostInfo(
+public record CommentInfo(
         UUID id,
+        UUID parentId,
         BasicUserInfo author,
         String content,
-        String imgUrl,
-        Instant postedAt
+        long replyCount,
+        Instant createdAt,
+        Instant editedAt
 ) {
 }

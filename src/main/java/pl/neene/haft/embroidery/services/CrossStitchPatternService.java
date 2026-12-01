@@ -1,20 +1,29 @@
 package pl.neene.haft.embroidery.services;
 
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
+import pl.neene.haft.common.exceptions.BadRequestException;
 import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
+import pl.neene.haft.interaction.records.InteractionStats;
+import pl.neene.haft.interaction.service.InteractionStatsService;
+import pl.neene.haft.users.records.BasicUserInfo;
+import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -25,22 +34,17 @@ public class CrossStitchPatternService {
     private final CrossStitchPatternRepository crossStitchPatternRepository;
     private final S3Service s3Service;
     private final NeeNeUserRepository userRepository;
+    private final NeeNeUserService userService;
+    private final InteractionStatsService statsService;
 
+    @Transactional
     public CreatePatternResponse createPattern(CreatePatternRequest request, byte[] thumbnail, byte[] patternImg, UUID userId) {
+        if (thumbnail == null || patternImg == null) throw new BadRequestException("Pattern and thumbnail files are required");
+
         String key = UUID.randomUUID().toString();
         String thumbnailKey = "thumbnails/" + key + ".json";
         String patternKey = "patterns/" + key + ".png";
-
         boolean isPublic = request.visibility().isPublic();
-        try {
-            s3Service.store(thumbnail, thumbnailKey, isPublic);
-            s3Service.store(patternImg, patternKey, isPublic);
-        } catch (Exception e) {
-            s3Service.deleteObject(thumbnailKey, !isPublic);
-            log.error("Failed to store pattern", e);
-            throw new RuntimeException("Failed to store pattern") {
-            };
-        }
 
         NeeNeUser owner = userRepository.getReferenceById(userId);
 
@@ -56,6 +60,12 @@ public class CrossStitchPatternService {
                 .setPatternKey(patternKey);
 
         UUID id = crossStitchPatternRepository.save(newPattern).getId();
+
+        s3Service.store(thumbnail, thumbnailKey, isPublic);
+        deleteIfRolledBack(thumbnailKey, isPublic);
+        s3Service.store(patternImg, patternKey, isPublic);
+        deleteIfRolledBack(patternKey, isPublic);
+
         log.info("Pattern created: {}", newPattern);
         return new CreatePatternResponse("Pattern saved successfully.", id);
     }
@@ -89,28 +99,38 @@ public class CrossStitchPatternService {
     }
 
     public CrossStitchPatternResponse getPattern(UUID patternId, UUID userId) {
-        CrossStitchPattern pattern = getPatternOrThrow(patternId, userId);
+        CrossStitchPattern pattern = getReadablePatternOrThrow(patternId, userId);
         ObjectS3Url urls = getObjectUrl(pattern);
+        NeeNeUser creator = pattern.getCreator();
         log.info("Pattern retrieved: {}", patternId);
         return new CrossStitchPatternResponse(
                 patternId,
+                new BasicUserInfo(
+                        creator.getId(),
+                        creator.getFirstName(),
+                        creator.getLastName(),
+                        userService.getAvatarUrl(creator.getAvatarKey())
+                ),
                 pattern.getTitle(),
                 pattern.getVisibility(),
                 pattern.getCanvasHeight(),
                 pattern.getCanvasWidth(),
                 pattern.getCanvasDensity(),
-                urls
+                urls,
+                statsService.forPattern(patternId, userId)
         );
     }
 
-    public Page<BasicPatternInfo> getPattersPage(Pageable pageable) {
-        return crossStitchPatternRepository
-                .findAllPublicPatterns(pageable)
-                .map(entity -> {
+    public Page<BasicPatternInfo> getPattersPage(Pageable pageable, UUID userId) {
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findAllPublicPatterns(pageable);
+        Map<UUID, InteractionStats> stats = statsService.forPatterns(
+                page.getContent().stream().map(CrossStitchPattern::getId).toList(), userId);
+
+        return page.map(entity -> {
                     NeeNeUser creator = entity.getCreator();
                     String fullName =  creator.getFirstName() + " " + creator.getLastName();
 
-                    return new BasicPatternInfo(entity.getId(), entity.getTitle(), fullName, s3Service.generateUrl(entity.getPatternKey(), Visibility.PUBLIC.isPublic()));
+                    return new BasicPatternInfo(entity.getId(), entity.getTitle(), fullName, s3Service.generateUrl(entity.getPatternKey(), Visibility.PUBLIC.isPublic()), stats.get(entity.getId()));
                 });
     }
 
@@ -139,6 +159,30 @@ public class CrossStitchPatternService {
         String patternUrl = s3Service.generateUrl(pattern.getPatternKey(), isPublic);
 
         return new ObjectS3Url(thumbnailUrl, patternUrl);
+    }
+
+    public CrossStitchPattern getReadablePatternOrThrow(UUID patternId, UUID userId){
+        return crossStitchPatternRepository.findReadableById(patternId, userId).orElseThrow(() -> {
+            log.warn("Pattern {} is not readable for user: {}", patternId, userId);
+            return new CrossStitchPatternNotFoundException("Cannot find pattern with provided id");
+        });
+    }
+
+    private void deleteIfRolledBack(String key, boolean isPublic) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) deleteQuietly(key, isPublic);
+            }
+        });
+    }
+
+    private void deleteQuietly(String key, boolean isPublic) {
+        try {
+            s3Service.deleteObject(key, isPublic);
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete pattern file {} from S3", key, e);
+        }
     }
 
     private CrossStitchPattern getPatternOrThrow(UUID patternId, UUID userId){

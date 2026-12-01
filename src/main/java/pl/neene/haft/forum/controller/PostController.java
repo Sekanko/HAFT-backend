@@ -26,11 +26,11 @@ public class PostController {
             @RequestParam("img") MultipartFile image
     ){
         try {
-             byte[] bytes = image.getBytes();
+            byte[] bytes = image.getBytes();
             CreatePostResponse response = postService.createPost(userId, metadata, bytes);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (Exception e){
-            throw  new IllegalArgumentException();
+            throw new IllegalArgumentException();
         }
     }
 
@@ -38,5 +38,14 @@ public class PostController {
     public ResponseEntity<PostInfo> getPost(@PathVariable UUID id){
         PostInfo response = postService.getPostById(id);
         return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deletePost(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id
+    ){
+        postService.deletePostById(userId, id);
+        return ResponseEntity.noContent().build();
     }
 }

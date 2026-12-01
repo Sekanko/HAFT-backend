@@ -10,4 +10,6 @@ import java.util.UUID;
 public interface PostRepository extends JpaRepository<Post, UUID> {
     @EntityGraph(attributePaths = "author")
     Optional<Post> findWithUserById(UUID id);
+
+    long deleteByIdAndAuthor_id(UUID id, UUID authorId);
 }

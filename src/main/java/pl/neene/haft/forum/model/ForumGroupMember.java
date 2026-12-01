@@ -9,7 +9,6 @@ import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.forum.enums.ForumGroupRole;
 
 import java.time.Instant;
-import java.util.UUID;
 
 @Entity
 @Getter

@@ -3,9 +3,7 @@ package pl.neene.haft.forum.service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.auth.model.NeeNeUser;
-import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.records.CreatePostRequest;
@@ -23,6 +21,7 @@ public class PostService {
     private final PostRepository postRepository;
     private final S3Service s3Service;
     private final NeeNeUserService userService;
+    private final ForumGroupService groupService;
 
     @Transactional
     public CreatePostResponse createPost(UUID userId, CreatePostRequest request, byte[] image) {
@@ -34,20 +33,12 @@ public class PostService {
         NeeNeUser user = userService.getReference(userId);
         Post post =  new Post()
                 .setAuthor(user)
-                .setGroup(null)
+                .setGroup(groupService.getReference(request.groupId()))
                 .setContent(content)
                 .setImgKey(imgKey);
 
         UUID postId = postRepository.save(post).getId();
         return new CreatePostResponse(postId);
-    }
-
-    private String validateRequestAndReturnContent(String content, byte[] image){
-        boolean isContentNotValid = content == null || content.isBlank();
-        //todo custom exceptions
-        if (isContentNotValid && image == null) throw new RuntimeException();
-
-        return isContentNotValid ? null : content;
     }
 
     public PostInfo getPostById(UUID id) {
@@ -69,6 +60,26 @@ public class PostService {
                         true
                 )
         );
+    }
+
+    @Transactional
+    public void deletePostById(UUID userId, UUID postId) {
+        Post post = postRepository.findById(postId).orElseThrow();
+        boolean isAllowed =
+                post.getAuthor().getId().equals(userId)
+                || (post.getGroup() != null && groupService.isModerator(post.getGroup().getId(), userId));
+
+        if (!isAllowed) throw new RuntimeException("Post not found");
+
+        s3Service.deleteObject(post.getImgKey(), true);
+    }
+
+    private String validateRequestAndReturnContent(String content, byte[] image){
+        boolean isContentNotValid = content == null || content.isBlank();
+        //todo custom exceptions
+        if (isContentNotValid && image == null) throw new RuntimeException();
+
+        return isContentNotValid ? null : content;
     }
 
     private String getPostImgS3PathFromKey(String imgKey){

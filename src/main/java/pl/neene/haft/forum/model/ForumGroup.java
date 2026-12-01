@@ -1,6 +1,7 @@
 package pl.neene.haft.forum.model;
 
 import jakarta.persistence.*;
+import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import pl.neene.haft.forum.enums.ForumGroupVisibility;
@@ -9,6 +10,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Getter
+@Setter
 public class ForumGroup {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

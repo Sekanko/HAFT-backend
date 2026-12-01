@@ -15,13 +15,14 @@ import pl.neene.haft.forum.exceptions.PostNotFoundException;
 import pl.neene.haft.forum.model.ForumGroup;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostView;
-import pl.neene.haft.forum.records.*;
+import pl.neene.haft.forum.records.post.*;
 import pl.neene.haft.forum.repository.PostRepository;
 import pl.neene.haft.interaction.records.InteractionStats;
 import pl.neene.haft.interaction.service.InteractionStatsService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,6 +73,7 @@ public class PostService {
                 .orElseThrow(() -> new PostNotFoundException(POST_NOT_FOUND));
 
         if (content != null) post.setContent(content);
+        post.setEditedAt(Instant.now());
         if (image != null) {
             String oldKey = post.getImgKey();
             String newKey = UUID.randomUUID().toString();
@@ -96,9 +98,11 @@ public class PostService {
         return new PostInfo(
                 post.getId(),
                 userInfoFromAuthor(post.getAuthor()),
+                post.getGroup() == null ? null : new PostGroupInfo(post.getGroup().getId(), post.getGroup().getName()),
                 post.getContent(),
                 getPostImgUrl(post.getImgKey()),
                 post.getCreatedAt(),
+                post.getEditedAt(),
                 statsService.forPost(post.getId(), userId)
         );
     }
@@ -115,6 +119,13 @@ public class PostService {
 
         postRepository.delete(post);
         deleteImageAfterCommit(post.getImgKey());
+    }
+
+    @Transactional
+    public void deleteAllInGroup(UUID groupId) {
+        List<String> imgKeys = postRepository.findImgKeysByGroup(groupId);
+        postRepository.deleteAllByGroup(groupId);
+        imgKeys.forEach(this::deleteImageAfterCommit);
     }
 
     public PostSliceResponse getPosts(UUID userId, Pageable pageable) {
@@ -195,9 +206,11 @@ public class PostService {
         return new PostInfo(
                 view.getId(),
                 userInfoFromAuthor(view.getAuthor()),
+                view.getGroupId() == null ? null : new PostGroupInfo(view.getGroupId(), view.getGroupName()),
                 view.getContent(),
                 getPostImgUrl(view.getImgKey()),
                 view.getCreatedAt(),
+                view.getEditedAt(),
                 stats
         );
     }

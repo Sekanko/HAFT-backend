@@ -29,7 +29,8 @@ public class ForumGroupMember {
     @JoinColumn(name = "user_id")
     private NeeNeUser user;
 
-    @Column(name = "role_group")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_group", nullable = false, length = 10)
     private ForumGroupRole groupRole;
 
     @ManyToOne

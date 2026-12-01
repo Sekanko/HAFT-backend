@@ -1,4 +1,4 @@
-package pl.neene.haft.forum.records;
+package pl.neene.haft.forum.records.post;
 
 import jakarta.validation.constraints.Size;
 

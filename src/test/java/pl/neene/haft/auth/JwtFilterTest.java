@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import pl.neene.haft.auth.services.JwtAuthenticationFactory;
 import pl.neene.haft.auth.services.JwtFilter;
 import pl.neene.haft.auth.services.JwtService;
 
@@ -40,7 +41,7 @@ public class JwtFilterTest {
         filterChain = new MockFilterChain();
         jwtService = mock(JwtService.class);
 
-        jwtFilter = new JwtFilter(jwtService);
+        jwtFilter = new JwtFilter(new JwtAuthenticationFactory(jwtService));
     }
 
     @AfterEach

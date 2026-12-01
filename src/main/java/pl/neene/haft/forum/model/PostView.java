@@ -11,4 +11,7 @@ public interface PostView {
     String getContent();
     String getImgKey();
     Instant getCreatedAt();
+    Instant getEditedAt();
+    UUID getGroupId();
+    String getGroupName();
 }

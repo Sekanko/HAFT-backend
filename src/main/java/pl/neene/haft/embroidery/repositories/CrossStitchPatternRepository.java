@@ -29,4 +29,15 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
         WHERE csp.visibility = Visibility.PUBLIC 
     """)
     Page<CrossStitchPattern> findAllPublicPatterns(Pageable pageable);
+
+    @Query("""
+        SELECT csp
+        FROM CrossStitchPattern csp
+        JOIN FETCH csp.creator 
+        WHERE csp.creator.id = :creatorId
+    """)
+    Page<CrossStitchPattern> findByCreator_Id(
+            @Param("creatorId") UUID creatorId,
+            Pageable pageable
+    );
 }

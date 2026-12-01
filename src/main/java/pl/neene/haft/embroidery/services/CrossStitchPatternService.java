@@ -3,6 +3,7 @@ package pl.neene.haft.embroidery.services;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -123,6 +124,16 @@ public class CrossStitchPatternService {
 
     public Page<BasicPatternInfo> getPattersPage(Pageable pageable, UUID userId) {
         Page<CrossStitchPattern> page = crossStitchPatternRepository.findAllPublicPatterns(pageable);
+        return getBasicPatternInfos(userId, page);
+    }
+
+    public Page<BasicPatternInfo> getMyPattersPage(Pageable pageable, UUID userId) {
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findByCreator_Id(userId, pageable);
+        return getBasicPatternInfos(userId, page);
+    }
+
+    @NonNull
+    private Page<BasicPatternInfo> getBasicPatternInfos(UUID userId, Page<CrossStitchPattern> page) {
         Map<UUID, InteractionStats> stats = statsService.forPatterns(
                 page.getContent().stream().map(CrossStitchPattern::getId).toList(), userId);
 

@@ -1,8 +1,14 @@
 package pl.neene.haft.forum.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import pl.neene.haft.forum.enums.ForumGroupVisibility;
 import pl.neene.haft.forum.model.Post;
+import pl.neene.haft.forum.model.PostView;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -12,4 +18,30 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     Optional<Post> findWithUserById(UUID id);
 
     long deleteByIdAndAuthor_id(UUID id, UUID authorId);
+
+@Query("""
+    SELECT p.id AS id,
+           a AS author,
+           p.content AS content,
+           p.imgKey AS imgKey,
+           p.createdAt AS createdAt
+    FROM Post p
+    JOIN p.author a
+    LEFT JOIN p.group g
+    WHERE a.id <> :userId
+      AND (
+            g IS NULL
+         OR g.visibility = ForumGroupVisibility.PUBLIC
+         OR EXISTS (
+              SELECT 1 FROM ForumGroupMember m
+              WHERE m.group.id = g.id
+                AND m.user.id = :userId
+            )
+      )
+    ORDER BY p.createdAt DESC, p.id DESC
+    """)
+    Slice<PostView> findFeed(
+            @Param("userId") UUID userId,
+            Pageable pageable
+    );
 }

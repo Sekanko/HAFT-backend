@@ -2,6 +2,7 @@ package pl.neene.haft.forum.controller;
 
 import jakarta.websocket.server.PathParam;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,6 +14,7 @@ import pl.neene.haft.forum.records.CreatePostResponse;
 import pl.neene.haft.forum.records.PostInfo;
 import pl.neene.haft.forum.service.PostService;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -66,5 +68,14 @@ public class PostController {
     ){
         postService.deletePostById(userId, id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping
+    public ResponseEntity<List<PostInfo>> getPostList(
+            @AuthenticationPrincipal UUID userId,
+            Pageable pageable
+    ){
+        List<PostInfo> posts = postService.getPosts(userId, pageable);
+        return ResponseEntity.ok(posts);
     }
 }

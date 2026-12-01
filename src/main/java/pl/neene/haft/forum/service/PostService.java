@@ -2,10 +2,13 @@ package pl.neene.haft.forum.service;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.forum.model.Post;
+import pl.neene.haft.forum.model.PostView;
 import pl.neene.haft.forum.records.EditPostResponse;
 import pl.neene.haft.forum.records.ForumPostRequest;
 import pl.neene.haft.forum.records.CreatePostResponse;
@@ -14,6 +17,7 @@ import pl.neene.haft.forum.repository.PostRepository;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -68,12 +72,7 @@ public class PostService {
     public PostInfo getPostById(UUID id) {
         Post post = postRepository.findWithUserById(id).orElseThrow();
         NeeNeUser author = post.getAuthor();
-        BasicUserInfo authorInfo = new BasicUserInfo(
-                author.getId(),
-                author.getFirstName(),
-                author.getLastName(),
-                userService.getAvatarUrl(author.getAvatarKey())
-        );
+        BasicUserInfo authorInfo = userInfoFromAuthor(author);
 
         return new PostInfo(
                 post.getId(),
@@ -82,7 +81,8 @@ public class PostService {
                 s3Service.generateUrl(
                         getPostImgS3PathFromKey(post.getImgKey()),
                         true
-                )
+                ),
+                post.getCreatedAt()
         );
     }
 
@@ -98,6 +98,11 @@ public class PostService {
         s3Service.deleteObject(post.getImgKey(), true);
     }
 
+    public List<PostInfo> getPosts(UUID userId, Pageable pageable) {
+        Slice<PostView> slice = postRepository.findFeed(userId, pageable);
+        return slice.stream().map(this::postInfoFromView).toList();
+    }
+
     private String validateRequestAndReturnContent(String content, byte[] image){
         boolean isContentNotValid = content == null || content.isBlank();
         //todo custom exceptions
@@ -108,5 +113,27 @@ public class PostService {
 
     private String getPostImgS3PathFromKey(String imgKey){
         return  "/posts/" + imgKey + ".png";
+    }
+
+    private BasicUserInfo userInfoFromAuthor(NeeNeUser author){
+        return new BasicUserInfo(
+                author.getId(),
+                author.getFirstName(),
+                author.getLastName(),
+                userService.getAvatarUrl(author.getAvatarKey())
+        );
+    }
+
+    private PostInfo postInfoFromView(PostView view){
+        return new PostInfo(
+                view.getId(),
+                userInfoFromAuthor(view.getAuthor()),
+                view.getContent(),
+                s3Service.generateUrl(
+                        getPostImgS3PathFromKey(view.getImgKey()),
+                        true
+                ),
+                view.getCreatedAt()
+        );
     }
 }

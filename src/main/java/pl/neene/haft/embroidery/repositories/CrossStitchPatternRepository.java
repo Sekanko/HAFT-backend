@@ -33,10 +33,22 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
     @Query("""
         SELECT csp
         FROM CrossStitchPattern csp
-        JOIN FETCH csp.creator 
+        JOIN FETCH csp.creator
         WHERE csp.creator.id = :creatorId
     """)
     Page<CrossStitchPattern> findByCreator_Id(
+            @Param("creatorId") UUID creatorId,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT csp
+    FROM CrossStitchPattern csp
+    JOIN FETCH csp.creator
+    WHERE csp.creator.id = :creatorId
+    AND csp.visibility = Visibility.PUBLIC
+    """)
+    Page<CrossStitchPattern> findByCreator_IdAndVisibility_Public(
             @Param("creatorId") UUID creatorId,
             Pageable pageable
     );

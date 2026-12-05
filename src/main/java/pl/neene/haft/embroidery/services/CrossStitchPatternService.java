@@ -132,6 +132,11 @@ public class CrossStitchPatternService {
         return getBasicPatternInfos(userId, page);
     }
 
+    public Page<BasicPatternInfo> getUserPatterns(UUID authorId, Pageable pageable) {
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findByCreator_IdAndVisibility_Public(authorId, pageable);
+        return getBasicPatternInfos(authorId, page);
+    }
+
     @NonNull
     private Page<BasicPatternInfo> getBasicPatternInfos(UUID userId, Page<CrossStitchPattern> page) {
         Map<UUID, InteractionStats> stats = statsService.forPatterns(

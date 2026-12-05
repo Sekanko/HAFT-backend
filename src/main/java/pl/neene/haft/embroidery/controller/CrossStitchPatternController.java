@@ -87,6 +87,15 @@ public class CrossStitchPatternController {
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
     }
 
+    @GetMapping("/user/{authorId}")
+    public ResponseEntity<Page<BasicPatternInfo>> getUserPatterns(
+            @ParameterObject Pageable pageable,
+            @PathVariable UUID authorId
+    ){
+        Page<BasicPatternInfo> patterns = crossStitchPatternService.getUserPatterns(authorId, pageable);
+        return ResponseEntity.status(HttpStatus.OK).body(patterns);
+    }
+
     private static byte[] toBytes(MultipartFile file) {
         if (file == null || file.isEmpty()) return null;
         try {

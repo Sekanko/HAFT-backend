@@ -27,6 +27,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/patterns").permitAll()
                         .requestMatchers("/api/patterns/**").authenticated()
                         .requestMatchers("/api/friend/**").authenticated()
+                        .requestMatchers("/api/users/me").authenticated()
                         .requestMatchers("/api/users/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()
@@ -34,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/posts", "/api/posts/**").authenticated()
                         .requestMatchers("/api/comments/**").authenticated()
                         .requestMatchers("/api/groups", "/api/groups/**").authenticated()
+                        .requestMatchers("/api/media/**").authenticated()
                 )
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)

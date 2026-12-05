@@ -5,69 +5,98 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 import pl.neene.haft.auth.exceptions.UserDoesNotExist;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
-import pl.neene.haft.common.services.S3Service;
-import pl.neene.haft.users.model.NeeNeUserSearchView;
+import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
+import pl.neene.haft.users.records.MyProfileResponse;
 import pl.neene.haft.users.records.UsersSliceResponse;
+import pl.neene.haft.users.repositories.FriendshipRepository;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class NeeNeUserService {
     private final NeeNeUserRepository userRepository;
-    private final S3Service s3Service;
+    private final FriendshipRepository friendshipRepository;
+    private final MediaService mediaService;
 
-    public BasicUserInfo getUser(UUID userId) {
-        NeeNeUser user = userRepository.findById(userId).orElseThrow(() -> {
-            log.warn("User not found with id {}", userId);
-            return new UserDoesNotExist("User not found");
-        });
-        String avatarKey = user.getAvatarKey();
-        String avatarUrl = getAvatarUrl(avatarKey);
+    public BasicUserInfo getUser(UUID userId, UUID viewerId) {
+        return toBasicUserInfo(getUserOrThrow(userId), viewerId);
+    }
 
-        return new BasicUserInfo(
+    public MyProfileResponse getMyProfile(UUID userId) {
+        NeeNeUser user = getUserOrThrow(userId);
+        return new MyProfileResponse(
                 user.getId(),
+                user.getEmail(),
+                user.getUsername(),
                 user.getFirstName(),
                 user.getLastName(),
-                avatarUrl
+                mediaService.url(user.getAvatar()),
+                user.getVisibility(),
+                user.isShowRealName()
         );
     }
 
-    public UsersSliceResponse searchUsers(String query, Pageable pageable) {
-        Slice<NeeNeUserSearchView> slice = userRepository.search(query, pageable);
-
-        List<BasicUserInfo> usersInfo =  slice.getContent()
-                .stream()
-                .map(u -> new BasicUserInfo(
-                        u.getId(),
-                        u.getFirstName(),
-                        u.getLastName(),
-                        getAvatarUrl(u.getAvatarKey())
-                )).toList();
+    public UsersSliceResponse searchUsers(String query, UUID viewerId, Pageable pageable) {
+        Slice<NeeNeUser> slice = userRepository.search(query, viewerId, pageable);
+        List<BasicUserInfo> usersInfo = slice.getContent().stream()
+                .map(basicUserInfoMapper(viewerId))
+                .toList();
 
         return new UsersSliceResponse(usersInfo, slice.hasNext());
     }
 
-    public String getAvatarUrl(String avatarKey) {
-        return avatarKey != null ? s3Service.generateUrl(avatarKey, true) : null;
+    public BasicUserInfo toBasicUserInfo(NeeNeUser user, UUID viewerId) {
+        return basicUserInfoMapper(viewerId).apply(user);
     }
 
-    public BasicUserInfo toBasicUserInfo(NeeNeUser user) {
-        return new BasicUserInfo(
-                user.getId(),
-                user.getFirstName(),
-                user.getLastName(),
-                getAvatarUrl(user.getAvatarKey())
+    public Function<NeeNeUser, BasicUserInfo> basicUserInfoMapper(UUID viewerId) {
+        Supplier<Set<UUID>> friendIds = SingletonSupplier.of(
+                () -> new HashSet<>(friendshipRepository.findFriendIds(viewerId))
         );
+
+        return user -> {
+            boolean namesVisible = canSeeRealName(user, viewerId, friendIds);
+            return new BasicUserInfo(
+                    user.getId(),
+                    user.getUsername(),
+                    namesVisible ? user.getFirstName() : null,
+                    namesVisible ? user.getLastName() : null,
+                    mediaService.url(user.getAvatar())
+            );
+        };
     }
 
     public NeeNeUser getReference(UUID id) {
         return userRepository.getReferenceById(id);
+    }
+
+    private NeeNeUser getUserOrThrow(UUID userId) {
+        return userRepository.findById(userId).orElseThrow(() -> {
+            log.warn("User not found with id {}", userId);
+            return new UserDoesNotExist("User not found");
+        });
+    }
+
+    private static boolean canSeeRealName(NeeNeUser user, UUID viewerId, Supplier<Set<UUID>> friendIds) {
+        if (user.getId().equals(viewerId)) return true;
+        if (!user.isShowRealName()) return false;
+
+        return switch (user.getVisibility()) {
+            case PUBLIC -> true;
+            case FRIENDS_ONLY -> friendIds.get().contains(user.getId());
+            case PRIVATE -> false;
+        };
     }
 }

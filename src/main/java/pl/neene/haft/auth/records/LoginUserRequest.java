@@ -4,6 +4,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import static pl.neene.haft.common.utils.Strings.trimToNull;
+
 public record LoginUserRequest(
         @NotBlank(message = "Email cannot be blank")
         @Email(message = "Email is not valid")
@@ -13,4 +15,7 @@ public record LoginUserRequest(
         @Size(min = 5, max = 72, message = "Password must be between 5 and 72 characters long")
         String password
 ) {
+    public LoginUserRequest {
+        email = trimToNull(email);
+    }
 }

@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import pl.neene.haft.auth.exceptions.UserAlreadyExistsException;
 import pl.neene.haft.auth.exceptions.UserDoesNotExist;
+import pl.neene.haft.auth.exceptions.UsernameAlreadyTakenException;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
@@ -50,10 +51,11 @@ public class AuthServiceTest {
         @BeforeEach
         void setUp() {
             String email = "fuubar@mail.com";
+            String username = "john.doe";
             String password = "P@ssw0rd";
             String firstName = "John";
             String lastName = "Doe";
-            requestUser = new RegisterUserRequest(email, password, firstName, lastName);
+            requestUser = new RegisterUserRequest(email, username, password, firstName, lastName);
         }
 
         @Test
@@ -72,6 +74,13 @@ public class AuthServiceTest {
         void emailIsAlreadyInUse_throwsUserAlreadyExistsException() {
             when(userRepository.existsByEmail(requestUser.email())).thenReturn(true);
             assertThrows(UserAlreadyExistsException.class, () -> authService.register(requestUser));
+        }
+
+        @Test
+        void usernameIsAlreadyTaken_throwsUsernameAlreadyTakenException() {
+            when(userRepository.existsByEmail(requestUser.email())).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(requestUser.username())).thenReturn(true);
+            assertThrows(UsernameAlreadyTakenException.class, () -> authService.register(requestUser));
         }
     }
 

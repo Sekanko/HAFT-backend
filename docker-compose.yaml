@@ -43,6 +43,7 @@ services:
       AWS_DEFAULT_REGION: ${S3_REGION:?}
       PUBLIC_BUCKET: ${PUBLIC_BUCKET:?}
       PRIVATE_BUCKET: ${PRIVATE_BUCKET:?}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?}
       S3_ENDPOINT: http://seaweedfs:8333
     volumes:
       - ./infrastructure/seaweedfs:/init:ro

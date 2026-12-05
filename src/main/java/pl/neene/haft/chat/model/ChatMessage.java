@@ -5,10 +5,14 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import pl.neene.haft.auth.model.NeeNeUser;
+import pl.neene.haft.media.model.Media;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -30,7 +34,15 @@ public class ChatMessage {
     @Column(columnDefinition = "text")
     private String content;
 
-    private String imageKey;
+    @ManyToMany
+    @JoinTable(
+            name = "chat_message_media",
+            joinColumns = @JoinColumn(name = "message_id"),
+            inverseJoinColumns = @JoinColumn(name = "media_id", unique = true)
+    )
+    @OrderColumn(name = "position")
+    @BatchSize(size = 50)
+    private List<Media> attachments = new ArrayList<>();
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

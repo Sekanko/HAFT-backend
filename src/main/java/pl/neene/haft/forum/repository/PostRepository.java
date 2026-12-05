@@ -8,15 +8,25 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.forum.enums.ForumGroupVisibility;
 import pl.neene.haft.forum.model.Post;
+import pl.neene.haft.forum.model.PostAttachmentView;
 import pl.neene.haft.forum.model.PostView;
+import pl.neene.haft.media.model.Media;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface PostRepository extends JpaRepository<Post, UUID> {
-    @Query("SELECT p.imgKey FROM Post p WHERE p.group.id = :groupId AND p.imgKey IS NOT NULL")
-    List<String> findImgKeysByGroup(@Param("groupId") UUID groupId);
+    @Query("SELECT p.id AS postId, m AS media FROM Post p JOIN p.attachments m WHERE p.id IN :postIds ORDER BY INDEX(m)")
+    List<PostAttachmentView> findAttachments(@Param("postIds") Collection<UUID> postIds);
+
+    @Query("SELECT m FROM Post p JOIN p.attachments m WHERE p.group.id = :groupId")
+    List<Media> findAttachmentsByGroup(@Param("groupId") UUID groupId);
+
+    @Modifying
+    @Query(value = "DELETE FROM post_media WHERE post_id IN (SELECT id FROM post WHERE group_id = :groupId)", nativeQuery = true)
+    void deleteAttachmentLinksByGroup(@Param("groupId") UUID groupId);
 
     @Modifying
     @Query("DELETE FROM Post p WHERE p.group.id = :groupId")
@@ -43,7 +53,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           p.createdAt AS createdAt, p.editedAt AS editedAt,
            g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
@@ -67,7 +77,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           p.createdAt AS createdAt, p.editedAt AS editedAt,
            g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
@@ -79,7 +89,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("""
     SELECT p.id AS id, a AS author, p.content AS content,
-           p.imgKey AS imgKey, p.createdAt AS createdAt, p.editedAt AS editedAt,
+           p.createdAt AS createdAt, p.editedAt AS editedAt,
            g.id AS groupId, g.name AS groupName
     FROM Post p
     JOIN p.author a
@@ -93,7 +103,6 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     SELECT p.id AS id,
            a AS author,
            p.content AS content,
-           p.imgKey AS imgKey,
            p.createdAt AS createdAt,
            p.editedAt AS editedAt,
            g.id AS groupId,

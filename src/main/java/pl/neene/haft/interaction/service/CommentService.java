@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -48,7 +49,7 @@ public class CommentService {
                 .setPost(post)
                 .setContent(content);
 
-        return toCommentInfo(commentRepository.saveAndFlush(comment), 0);
+        return toCommentInfo(commentRepository.saveAndFlush(comment), 0, userService.basicUserInfoMapper(userId));
     }
 
     @Transactional
@@ -60,7 +61,7 @@ public class CommentService {
                 .setPattern(pattern)
                 .setContent(content);
 
-        return toCommentInfo(commentRepository.saveAndFlush(comment), 0);
+        return toCommentInfo(commentRepository.saveAndFlush(comment), 0, userService.basicUserInfoMapper(userId));
     }
 
     @Transactional
@@ -77,7 +78,7 @@ public class CommentService {
                 .setPattern(root.getPattern())
                 .setContent(content);
 
-        return toCommentInfo(commentRepository.saveAndFlush(reply), 0);
+        return toCommentInfo(commentRepository.saveAndFlush(reply), 0, userService.basicUserInfoMapper(userId));
     }
 
     public CommentSliceResponse getPostComments(UUID userId, UUID postId, Instant afterTime, UUID afterId, int size) {
@@ -87,7 +88,7 @@ public class CommentService {
         Slice<Comment> slice = afterTime == null
                 ? commentRepository.findFirstByPost(postId, pageable)
                 : commentRepository.findAfterByPost(postId, afterTime, afterId, pageable);
-        return toSliceResponse(slice);
+        return toSliceResponse(slice, userId);
     }
 
     public CommentSliceResponse getPatternComments(UUID userId, UUID patternId, Instant afterTime, UUID afterId, int size) {
@@ -97,7 +98,7 @@ public class CommentService {
         Slice<Comment> slice = afterTime == null
                 ? commentRepository.findFirstByPattern(patternId, pageable)
                 : commentRepository.findAfterByPattern(patternId, afterTime, afterId, pageable);
-        return toSliceResponse(slice);
+        return toSliceResponse(slice, userId);
     }
 
     @Transactional
@@ -110,7 +111,7 @@ public class CommentService {
         Slice<Comment> slice = afterTime == null
                 ? commentRepository.findFirstReplies(commentId, pageable)
                 : commentRepository.findAfterReplies(commentId, afterTime, afterId, pageable);
-        return toSliceResponse(slice);
+        return toSliceResponse(slice, userId);
     }
 
     @Transactional
@@ -123,7 +124,7 @@ public class CommentService {
         Comment saved = commentRepository.save(comment);
 
         long replyCount = saved.getParent() != null ? 0 : replyCounts(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
-        return toCommentInfo(saved, replyCount);
+        return toCommentInfo(saved, replyCount, userService.basicUserInfoMapper(userId));
     }
 
     @Transactional
@@ -166,28 +167,23 @@ public class CommentService {
                 .collect(Collectors.toMap(ReplyCountView::getParentId, ReplyCountView::getCount));
     }
 
-    private CommentSliceResponse toSliceResponse(Slice<Comment> slice) {
+    private CommentSliceResponse toSliceResponse(Slice<Comment> slice, UUID userId) {
         List<Comment> comments = slice.getContent();
         List<UUID> rootIds = comments.stream().filter(c -> c.getParent() == null).map(Comment::getId).toList();
         Map<UUID, Long> counts = replyCounts(rootIds);
+        Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(userId);
 
         return new CommentSliceResponse(
-                comments.stream().map(c -> toCommentInfo(c, counts.getOrDefault(c.getId(), 0L))).toList(),
+                comments.stream().map(c -> toCommentInfo(c, counts.getOrDefault(c.getId(), 0L), toUserInfo)).toList(),
                 slice.hasNext()
         );
     }
 
-    private CommentInfo toCommentInfo(Comment comment, long replyCount) {
-        NeeNeUser author = comment.getAuthor();
+    private CommentInfo toCommentInfo(Comment comment, long replyCount, Function<NeeNeUser, BasicUserInfo> toUserInfo) {
         return new CommentInfo(
                 comment.getId(),
                 comment.getParent() == null ? null : comment.getParent().getId(),
-                new BasicUserInfo(
-                        author.getId(),
-                        author.getFirstName(),
-                        author.getLastName(),
-                        userService.getAvatarUrl(author.getAvatarKey())
-                ),
+                toUserInfo.apply(comment.getAuthor()),
                 comment.getContent(),
                 replyCount,
                 comment.getCreatedAt(),

@@ -8,11 +8,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.chat.records.*;
 import pl.neene.haft.chat.service.ChatService;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -35,18 +33,10 @@ public class ChatController {
     public ResponseEntity<ChatMessageResponse> sendMessage(
             @AuthenticationPrincipal UUID userId,
             @PathVariable UUID chatId,
-            @Valid @RequestPart(value = "metadata", required = false) MessageRequest metadata,
-            @RequestPart(value = "img", required = false) MultipartFile img
+            @Valid @RequestBody MessageRequest request
     ){
-        try {
-            String message = metadata == null ? null : metadata.message();
-            byte[] bytes = (img == null || img.isEmpty()) ? null : img.getBytes();
-
-            ChatMessageResponse response = chatService.sendMessage(userId, chatId, message, bytes);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        ChatMessageResponse response = chatService.sendMessage(userId, chatId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
     @GetMapping("/{chatId}/messages")
     public ResponseEntity<ChatHistoryResponse> getChatHistory(

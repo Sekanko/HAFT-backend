@@ -1,16 +1,24 @@
 package pl.neene.haft.auth.services;
 
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import pl.neene.haft.auth.exceptions.IncorrectPasswordException;
 import pl.neene.haft.auth.exceptions.UserAlreadyExistsException;
 import pl.neene.haft.auth.exceptions.UserDoesNotExist;
+import pl.neene.haft.auth.exceptions.UsernameAlreadyTakenException;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
+import pl.neene.haft.media.enums.MediaPurpose;
+import pl.neene.haft.media.service.MediaService;
+
+import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -20,17 +28,16 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final MediaService mediaService;
 
     public RegisterUserResponse register(@Valid RegisterUserRequest request) {
         String email = request.email();
-        
-        if (userRepository.existsByEmail(email)) {
-            log.warn("Registration attempt using email: {}, but user already exists!", email);
-            throw new UserAlreadyExistsException();
-        }
+        validateEmail(email);
+        validateUsername(request.username());
 
         NeeNeUser user = new NeeNeUser();
         user.setEmail(email);
+        user.setUsername(request.username());
         user.setFirstName(request.firstName());
         user.setLastName(request.lastName());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
@@ -44,14 +51,13 @@ public class AuthService {
 
     public AuthResult loginUser(LoginUserRequest request) {
         String email = request.email();
-        String password = request.password();
 
         NeeNeUser user = userRepository.findByEmail(email).orElseThrow(()-> {
             log.warn("Login attempt using email: {}, but user does not exist!", email);
             return new UserDoesNotExist(email);
         });
 
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             log.warn("Login attempt using email: {}, but password is incorrect!", email);
             throw new UserDoesNotExist(email);
         }
@@ -71,5 +77,59 @@ public class AuthService {
 
     public void logout(String refreshToken) {
         refreshTokenService.revokeToken(refreshToken);
+    }
+
+    @Transactional
+    public UpdateProfileResponse updateUserProfile(UUID userId, @Valid UpdateProfileRequest request) {
+        NeeNeUser user = userRepository.findById(userId).orElseThrow(() -> {
+            log.warn("User with id {} not found", userId);
+            return new UserDoesNotExist(userId.toString());
+        });
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())){
+            log.warn("User {} tried to update profile but password was incorrect", userId);
+            throw new IncorrectPasswordException();
+        }
+
+        String email = request.email();
+        if (email != null && !email.equals(user.getEmail())) {
+            validateEmail(email);
+            user.setEmail(email);
+        }
+
+        String username = request.username();
+        if (username != null && !username.equals(user.getUsername())) {
+            if (!username.equalsIgnoreCase(user.getUsername())) validateUsername(username);
+            user.setUsername(username);
+        }
+
+        setIfPresent(request.firstName(), user::setFirstName);
+        setIfPresent(request.lastName(), user::setLastName);
+        setIfPresent(request.visibility(), user::setVisibility);
+        setIfPresent(request.showRealName(), user::setShowRealName);
+
+        if (request.avatarMediaId() != null) {
+            user.setAvatar(mediaService.replace(userId, user.getAvatar(), request.avatarMediaId(), MediaPurpose.AVATAR));
+        }
+
+        return new UpdateProfileResponse(userId);
+    }
+
+    private static <T> void setIfPresent(T value, Consumer<T> setter) {
+        if (value != null) setter.accept(value);
+    }
+
+    private void validateEmail(String email){
+        if (userRepository.existsByEmail(email)) {
+            log.warn("User with email {} already exists!", email);
+            throw new UserAlreadyExistsException();
+        }
+    }
+
+    private void validateUsername(String username){
+        if (userRepository.existsByUsernameIgnoreCase(username)) {
+            log.warn("Username {} is already taken!", username);
+            throw new UsernameAlreadyTakenException();
+        }
     }
 }

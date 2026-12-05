@@ -4,16 +4,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.forum.records.post.*;
 import pl.neene.haft.forum.service.PostService;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.UUID;
 
 @RestController
@@ -22,24 +18,22 @@ import java.util.UUID;
 public class PostController {
     private final PostService postService;
 
-    @PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping("/create")
     public ResponseEntity<CreatePostResponse> createPost(
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestPart(value = "metadata", required = false) ForumPostRequest metadata,
-            @RequestPart(value = "img", required = false) MultipartFile image
+            @Valid @RequestBody ForumPostRequest request
     ){
-        CreatePostResponse response = postService.createPost(userId, metadata, toBytes(image));
+        CreatePostResponse response = postService.createPost(userId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PatchMapping(value = "/{postId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PatchMapping("/{postId}")
     public ResponseEntity<EditPostResponse> editPost(
             @AuthenticationPrincipal UUID userId,
             @PathVariable UUID postId,
-            @Valid @RequestPart(value = "metadata", required = false) ForumPostRequest metadata,
-            @RequestPart(value = "img", required = false) MultipartFile image
+            @Valid @RequestBody ForumPostRequest request
     ){
-        EditPostResponse response = postService.editPost(userId, postId, metadata, toBytes(image));
+        EditPostResponse response = postService.editPost(userId, postId, request);
         return ResponseEntity.ok(response);
     }
 
@@ -97,14 +91,5 @@ public class PostController {
     ){
         PostSliceResponse posts = postService.getUserPosts(userId, authorId, pageable);
         return ResponseEntity.ok(posts);
-    }
-
-    private static byte[] toBytes(MultipartFile file) {
-        if (file == null || file.isEmpty()) return null;
-        try {
-            return file.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

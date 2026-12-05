@@ -16,7 +16,8 @@ import pl.neene.haft.chat.repository.ChatMessageRepository;
 import pl.neene.haft.chat.repository.ChatParticipantRepository;
 import pl.neene.haft.chat.repository.ChatRoomRepository;
 import pl.neene.haft.common.exceptions.UnauthorizedException;
-import pl.neene.haft.common.services.S3Service;
+import pl.neene.haft.media.enums.MediaPurpose;
+import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.service.FriendshipService;
 
 import java.time.Instant;
@@ -31,7 +32,7 @@ public class ChatService {
     private final ChatRoomRepository chatRoomRepository;
     private final NeeNeUserRepository userRepository;
     private final ChatParticipantRepository participantRepository;
-    private final S3Service s3Service;
+    private final MediaService mediaService;
     private final ChatMessageRepository chatMessageRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
 
@@ -63,15 +64,15 @@ public class ChatService {
     }
 
     @Transactional
-    public ChatMessageResponse sendMessage(UUID userId, UUID chatId, String message, byte[] img){
+    public ChatMessageResponse sendMessage(UUID userId, UUID chatId, MessageRequest request){
         //todo custom exceptions
+        String message = request.message();
         boolean isMessageNotReal = message == null || message.isBlank();
         message = isMessageNotReal ? null : message.trim();
+        List<UUID> mediaIds = request.mediaIds() == null ? List.of() : request.mediaIds();
 
-        if (isMessageNotReal && img == null) throw new IllegalArgumentException();
+        if (isMessageNotReal && mediaIds.isEmpty()) throw new IllegalArgumentException();
         ChatParticipant participant = participantRepository.findByUser_IdAndChatRoom_Id(userId, chatId).orElseThrow();
-
-        String imgKey = img == null ? null : "chat/" + chatId + "/" + UUID.randomUUID() + ".png";
 
         ChatRoom chatRoom = chatRoomRepository.getReferenceById(chatId);
         ChatMessage chatMessage = chatMessageRepository.saveAndFlush(
@@ -79,15 +80,11 @@ public class ChatService {
                     .setChatRoom(chatRoom)
                     .setContent(message)
                     .setSender(participant.getUser())
-                    .setImageKey(imgKey)
+                    .setAttachments(mediaService.replaceAll(userId, List.of(), mediaIds, MediaPurpose.CHAT_ATTACHMENT))
         );
 
         chatRoomRepository.updateLastMessageAt(chatId, chatMessage.getCreatedAt());
         participantRepository.updateLastReadAt(userId, chatId, chatMessage.getCreatedAt());
-
-        if (imgKey != null){
-            s3Service.store(img, imgKey, false);
-        }
 
         ChatMessageResponse result = toChatMessageResponse(chatMessage, chatId);
         applicationEventPublisher.publishEvent(new ChatMessageSentEvent(chatId, result));
@@ -139,13 +136,12 @@ public class ChatService {
     }
 
     private ChatMessageResponse toChatMessageResponse(ChatMessage chatMessage, UUID chatId){
-        String imgKey = chatMessage.getImageKey();
         return new ChatMessageResponse(
                 chatMessage.getUuid(),
                 chatId,
                 chatMessage.getSender().getId(),
                 chatMessage.getContent(),
-                imgKey == null ? null : s3Service.generateUrl(imgKey, false),
+                chatMessage.getAttachments().stream().map(mediaService::toInfo).toList(),
                 chatMessage.getCreatedAt()
         );
     }

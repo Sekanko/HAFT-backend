@@ -2,13 +2,13 @@ package pl.neene.haft.auth.controllers;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.services.AuthService;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -75,5 +75,14 @@ public class AuthController {
                 .status(HttpStatus.NO_CONTENT)
                 .header(HttpHeaders.SET_COOKIE, deleteCookie.toString())
                 .build();
+    }
+
+    @PatchMapping("/edit")
+    public ResponseEntity<UpdateProfileResponse> updateProfile(
+            @Valid @RequestBody UpdateProfileRequest request,
+            @AuthenticationPrincipal UUID userId
+    ){
+        UpdateProfileResponse result = authService.updateUserProfile(userId, request);
+        return ResponseEntity.status(HttpStatus.OK).body(result);
     }
 }

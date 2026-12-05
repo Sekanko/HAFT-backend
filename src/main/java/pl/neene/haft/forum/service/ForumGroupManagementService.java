@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
+import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.exceptions.BadRequestException;
 import pl.neene.haft.common.exceptions.ConflictException;
 import pl.neene.haft.forum.enums.ForumGroupRole;
@@ -21,9 +22,11 @@ import pl.neene.haft.forum.records.group.*;
 import pl.neene.haft.forum.records.member.*;
 import pl.neene.haft.forum.repository.ForumGroupMemberRepository;
 import pl.neene.haft.forum.repository.ForumGroupRepository;
+import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -137,8 +140,9 @@ public class ForumGroupManagementService {
         groupService.assertCanRead(groupId, userId);
 
         Slice<ForumGroupMember> slice = memberRepository.findMembers(groupId, pageable);
+        Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(userId);
         return new GroupMemberSliceResponse(
-                slice.getContent().stream().map(this::toMemberInfo).toList(),
+                slice.getContent().stream().map(member -> toMemberInfo(member, toUserInfo)).toList(),
                 slice.hasNext()
         );
     }
@@ -146,12 +150,12 @@ public class ForumGroupManagementService {
     @Transactional
     public GroupMemberInfo addMember(UUID userId, UUID groupId, UUID newMemberId) {
         ForumGroupMember me = requireRole(groupId, userId, ForumGroupRole.OWNER, ForumGroupRole.ADMIN);
-        userService.getUser(newMemberId);
+        userService.getUser(newMemberId, userId);
 
         if (groupService.isMember(groupId, newMemberId)) throw new ConflictException("User is already a member of this group");
 
         ForumGroupMember member = memberRepository.save(newMember(me.getGroup(), newMemberId, ForumGroupRole.MEMBER, userId));
-        return toMemberInfo(member);
+        return toMemberInfo(member, userService.basicUserInfoMapper(userId));
     }
 
     @Transactional
@@ -180,7 +184,7 @@ public class ForumGroupManagementService {
         if (role == ForumGroupRole.OWNER) me.setGroupRole(ForumGroupRole.ADMIN);
         target.setGroupRole(role);
 
-        return toMemberInfo(target);
+        return toMemberInfo(target, userService.basicUserInfoMapper(userId));
     }
 
     private ForumGroupMember requireRole(UUID groupId, UUID userId, ForumGroupRole... allowed) {
@@ -230,9 +234,9 @@ public class ForumGroupManagementService {
         );
     }
 
-    private GroupMemberInfo toMemberInfo(ForumGroupMember member) {
+    private GroupMemberInfo toMemberInfo(ForumGroupMember member, Function<NeeNeUser, BasicUserInfo> toUserInfo) {
         return new GroupMemberInfo(
-                userService.toBasicUserInfo(member.getUser()),
+                toUserInfo.apply(member.getUser()),
                 member.getGroupRole(),
                 member.getJoinedAt()
         );

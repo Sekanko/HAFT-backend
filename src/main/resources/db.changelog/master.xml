@@ -17,4 +17,6 @@
     <include file="db.changelog/changes/010-create-comment-and-reaction-tables.sql"/>
     <include file="db.changelog/changes/011-add-forum-group-member-index.sql"/>
     <include file="db.changelog/changes/012-group-role-as-string-and-post-edited-at.sql"/>
+    <include file="db.changelog/changes/013-add-username-and-friends-only-visibility.sql"/>
+    <include file="db.changelog/changes/014-store-full-post-image-key.sql"/>
 </databaseChangeLog>

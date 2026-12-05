@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import pl.neene.haft.auth.exceptions.IncorrectPasswordException;
 import pl.neene.haft.auth.exceptions.UserAlreadyExistsException;
 import pl.neene.haft.auth.exceptions.UserDoesNotExist;
+import pl.neene.haft.auth.exceptions.UsernameAlreadyTakenException;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
@@ -16,6 +17,7 @@ import pl.neene.haft.common.enums.Visibility;
 import pl.neene.haft.common.services.S3Service;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -30,9 +32,11 @@ public class AuthService {
     public RegisterUserResponse register(@Valid RegisterUserRequest request) {
         String email = request.email();
         validateEmail(email);
+        validateUsername(request.username());
 
         NeeNeUser user = new NeeNeUser();
         user.setEmail(email);
+        user.setUsername(request.username());
         user.setFirstName(request.firstName());
         user.setLastName(request.lastName());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
@@ -87,37 +91,50 @@ public class AuthService {
         }
 
         String email = request.email();
-        String firstName = request.firstName();
-        String lastName = request.lastName();
-        Visibility visibility = request.visibility();
-
-        if (email != null && !email.equals(user.getEmail()) && validateEmail(email)) {
+        if (email != null && !email.equals(user.getEmail())) {
+            validateEmail(email);
             user.setEmail(email);
         }
-        if (firstName != null && !firstName.isBlank()) user.setFirstName(firstName.trim());
-        if (lastName != null && !lastName.isBlank()) user.setLastName(lastName.trim());
-        if (visibility != null) user.setVisibility(visibility);
+
+        String username = request.username();
+        if (username != null && !username.equals(user.getUsername())) {
+            if (!username.equalsIgnoreCase(user.getUsername())) validateUsername(username);
+            user.setUsername(username);
+        }
+
+        setIfPresent(request.firstName(), user::setFirstName);
+        setIfPresent(request.lastName(), user::setLastName);
+        setIfPresent(request.visibility(), user::setVisibility);
+        setIfPresent(request.showRealName(), user::setShowRealName);
 
         if (profilePicture != null){
             String oldKey = user.getAvatarKey();
             String newKey = "profile/" + UUID.randomUUID() + ".png";
 
-            s3Service.storeWithRollback(profilePicture, newKey, true);
-            s3Service.deleteAfterCommit(oldKey, true);
+            s3Service.storeWithRollback(profilePicture, newKey);
+            s3Service.deleteAfterCommit(oldKey);
 
             user.setAvatarKey(newKey);
         }
 
-        userRepository.save(user);
-
         return new UpdateProfileResponse(userId);
     }
 
-    private boolean validateEmail(String email){
+    private static <T> void setIfPresent(T value, Consumer<T> setter) {
+        if (value != null) setter.accept(value);
+    }
+
+    private void validateEmail(String email){
         if (userRepository.existsByEmail(email)) {
             log.warn("User with email {} already exists!", email);
             throw new UserAlreadyExistsException();
         }
-        return true;
+    }
+
+    private void validateUsername(String username){
+        if (userRepository.existsByUsernameIgnoreCase(username)) {
+            log.warn("Username {} is already taken!", username);
+            throw new UsernameAlreadyTakenException();
+        }
     }
 }

@@ -24,7 +24,7 @@ import pl.neene.haft.users.service.NeeNeUserService;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 @Slf4j
 @Service
@@ -43,7 +43,6 @@ public class CrossStitchPatternService {
         String key = UUID.randomUUID().toString();
         String thumbnailKey = "thumbnails/" + key + ".json";
         String patternKey = "patterns/" + key + ".png";
-        boolean isPublic = request.visibility().isPublic();
 
         NeeNeUser owner = userRepository.getReferenceById(userId);
 
@@ -60,8 +59,8 @@ public class CrossStitchPatternService {
 
         UUID id = crossStitchPatternRepository.save(newPattern).getId();
 
-        s3Service.storeWithRollback(thumbnail, thumbnailKey, isPublic);
-        s3Service.storeWithRollback(patternImg, patternKey, isPublic);
+        s3Service.storeWithRollback(thumbnail, thumbnailKey);
+        s3Service.storeWithRollback(patternImg, patternKey);
 
         log.info("Pattern created: {}", newPattern);
         return new CreatePatternResponse("Pattern saved successfully.", id);
@@ -76,7 +75,6 @@ public class CrossStitchPatternService {
         if(pattern.getVisibility() == visibility){
             return new ChangePatternVisibilityResponse("Pattern is already " + visibilityStr);
         }
-        callS3ServiceMethodTwice(s3Service::moveObject, pattern, s3Service::moveObject);
         pattern.setVisibility(visibility);
 
         crossStitchPatternRepository.save(pattern);
@@ -86,11 +84,13 @@ public class CrossStitchPatternService {
         return new ChangePatternVisibilityResponse("Visibility changed to " + visibilityStr);
     }
 
+    @Transactional
     public DeletePatternResponse deletePattern(UUID patternId, UUID userId){
         CrossStitchPattern pattern = getPatternOrThrow(patternId, userId);
 
-        callS3ServiceMethodTwice(s3Service::deleteObject, pattern);
         crossStitchPatternRepository.delete(pattern);
+        s3Service.deleteAfterCommit(pattern.getThumbnailKey());
+        s3Service.deleteAfterCommit(pattern.getPatternKey());
 
         return DeletePatternResponse.SUCCESS;
     }
@@ -98,16 +98,10 @@ public class CrossStitchPatternService {
     public CrossStitchPatternResponse getPattern(UUID patternId, UUID userId) {
         CrossStitchPattern pattern = getReadablePatternOrThrow(patternId, userId);
         ObjectS3Url urls = getObjectUrl(pattern);
-        NeeNeUser creator = pattern.getCreator();
         log.info("Pattern retrieved: {}", patternId);
         return new CrossStitchPatternResponse(
                 patternId,
-                new BasicUserInfo(
-                        creator.getId(),
-                        creator.getFirstName(),
-                        creator.getLastName(),
-                        userService.getAvatarUrl(creator.getAvatarKey())
-                ),
+                userService.toBasicUserInfo(pattern.getCreator(), userId),
                 pattern.getTitle(),
                 pattern.getVisibility(),
                 pattern.getCanvasHeight(),
@@ -128,47 +122,29 @@ public class CrossStitchPatternService {
         return getBasicPatternInfos(userId, page);
     }
 
-    public Page<BasicPatternInfo> getUserPatterns(UUID authorId, Pageable pageable) {
-        Page<CrossStitchPattern> page = crossStitchPatternRepository.findByCreator_IdAndVisibility_Public(authorId, pageable);
-        return getBasicPatternInfos(authorId, page);
+    public Page<BasicPatternInfo> getUserPatterns(UUID authorId, UUID viewerId, Pageable pageable) {
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findReadableByCreatorId(authorId, viewerId, pageable);
+        return getBasicPatternInfos(viewerId, page);
     }
 
     @NonNull
-    private Page<BasicPatternInfo> getBasicPatternInfos(UUID userId, Page<CrossStitchPattern> page) {
+    private Page<BasicPatternInfo> getBasicPatternInfos(UUID viewerId, Page<CrossStitchPattern> page) {
         Map<UUID, InteractionStats> stats = statsService.forPatterns(
-                page.getContent().stream().map(CrossStitchPattern::getId).toList(), userId);
+                page.getContent().stream().map(CrossStitchPattern::getId).toList(), viewerId);
+        Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(viewerId);
 
-        return page.map(entity -> {
-                    NeeNeUser creator = entity.getCreator();
-                    String fullName =  creator.getFirstName() + " " + creator.getLastName();
-
-                    return new BasicPatternInfo(entity.getId(), entity.getTitle(), fullName, s3Service.generateUrl(entity.getPatternKey(), Visibility.PUBLIC.isPublic()), stats.get(entity.getId()));
-                });
-    }
-
-    private void callS3ServiceMethodTwice(BiConsumer<String, Boolean> method, CrossStitchPattern pattern){
-        callS3ServiceMethodTwice(method, pattern, s3Service::deleteObject);
-    }
-
-    private void callS3ServiceMethodTwice(BiConsumer<String, Boolean> method, CrossStitchPattern pattern, BiConsumer<String, Boolean> exceptionMethod){
-        boolean isPublic = pattern.getVisibility().isPublic();
-        String key1 = pattern.getThumbnailKey();
-        String key2 = pattern.getPatternKey();
-
-        try {
-            method.accept(key1, isPublic);
-            method.accept(key2, isPublic);
-        } catch (Exception e) {
-            exceptionMethod.accept(key1, !isPublic);
-            log.error("Interaction with s3service went wrong!", e);
-            throw new RuntimeException("S3 service is not available");
-        }
+        return page.map(entity -> new BasicPatternInfo(
+                entity.getId(),
+                entity.getTitle(),
+                toUserInfo.apply(entity.getCreator()),
+                s3Service.generateUrl(entity.getPatternKey()),
+                stats.get(entity.getId())
+        ));
     }
 
     private ObjectS3Url getObjectUrl(CrossStitchPattern pattern){
-        boolean isPublic = pattern.getVisibility().isPublic();
-        String thumbnailUrl = s3Service.generateUrl(pattern.getThumbnailKey(), isPublic);
-        String patternUrl = s3Service.generateUrl(pattern.getPatternKey(), isPublic);
+        String thumbnailUrl = s3Service.generateUrl(pattern.getThumbnailKey());
+        String patternUrl = s3Service.generateUrl(pattern.getPatternKey());
 
         return new ObjectS3Url(thumbnailUrl, patternUrl);
     }

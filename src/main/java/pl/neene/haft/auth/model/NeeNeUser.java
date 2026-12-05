@@ -24,6 +24,9 @@ public class NeeNeUser {
     @Column(unique = true, nullable = false, length = 255)
     private String email;
 
+    @Column(nullable = false, length = 40)
+    private String username;
+
     @Column(length = 255)
     private String firstName;
 
@@ -51,4 +54,7 @@ public class NeeNeUser {
     @Column(name = "profile_visibility", nullable = false)
     @Enumerated(EnumType.STRING)
     private Visibility visibility;
+
+    @Column(name = "show_real_name", nullable = false)
+    private boolean showRealName = true;
 }

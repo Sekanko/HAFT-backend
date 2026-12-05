@@ -40,4 +40,12 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
     AND ((f.receiver.id = :a AND f.sender.id = :b) OR (f.receiver.id = :b AND f.sender.id = :a))
 """)
     boolean existsByUsersIdsAndStatus(@Param("a") UUID userAId, @Param("b") UUID userBId, @Param("status") FriendshipStatus status);
+
+    @Query("""
+    SELECT CASE WHEN f.sender.id = :userId THEN f.receiver.id ELSE f.sender.id END
+    FROM Friendship f
+    WHERE f.status = FriendshipStatus.ACCEPTED
+    AND (f.sender.id = :userId OR f.receiver.id = :userId)
+""")
+    List<UUID> findFriendIds(@Param("userId") UUID userId);
 }

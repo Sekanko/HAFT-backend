@@ -11,6 +11,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchPattern, UUID> {
+    String READABLE_BY_VIEWER = """
+        (csp.visibility = Visibility.PUBLIC
+         OR c.id = :viewerId
+         OR (csp.visibility = Visibility.FRIENDS_ONLY AND EXISTS (
+                SELECT 1 FROM Friendship f
+                WHERE f.status = FriendshipStatus.ACCEPTED
+                  AND ((f.sender.id = :viewerId AND f.receiver.id = c.id)
+                    OR (f.receiver.id = :viewerId AND f.sender.id = c.id))
+         )))
+    """;
+
     Optional<CrossStitchPattern> findByIdAndCreatorId(UUID id, UUID creatorId);
 
     @Query("""
@@ -18,9 +29,9 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
         FROM CrossStitchPattern csp
         JOIN FETCH csp.creator c
         WHERE csp.id = :id
-          AND (csp.visibility = Visibility.PUBLIC OR c.id = :userId)
-    """)
-    Optional<CrossStitchPattern> findReadableById(@Param("id") UUID id, @Param("userId") UUID userId);
+          AND
+    """ + READABLE_BY_VIEWER)
+    Optional<CrossStitchPattern> findReadableById(@Param("id") UUID id, @Param("viewerId") UUID viewerId);
 
     @Query("""
         SELECT csp 
@@ -42,14 +53,15 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
     );
 
     @Query("""
-    SELECT csp
-    FROM CrossStitchPattern csp
-    JOIN FETCH csp.creator
-    WHERE csp.creator.id = :creatorId
-    AND csp.visibility = Visibility.PUBLIC
-    """)
-    Page<CrossStitchPattern> findByCreator_IdAndVisibility_Public(
+        SELECT csp
+        FROM CrossStitchPattern csp
+        JOIN FETCH csp.creator c
+        WHERE c.id = :creatorId
+          AND
+    """ + READABLE_BY_VIEWER)
+    Page<CrossStitchPattern> findReadableByCreatorId(
             @Param("creatorId") UUID creatorId,
+            @Param("viewerId") UUID viewerId,
             Pageable pageable
     );
 }

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -78,10 +79,11 @@ public class FriendshipService {
 
     public InvitesAndFriendsResponse getInviteAndFriendsList(UUID userId) {
         List<Friendship> friendships = friendshipRepository.findInvitesAndFriends(userId);
+        Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(userId);
         Map<FriendshipStatus, List<FriendshipInfo>> usersByFriendshipStatus = friendships.stream()
                 .collect(Collectors.groupingBy(
                         Friendship::getStatus,
-                        Collectors.mapping(friendship ->  getFriendshipInfo(friendship, userId), Collectors.toList()))
+                        Collectors.mapping(friendship ->  getFriendshipInfo(friendship, userId, toUserInfo), Collectors.toList()))
                 );
 
         return new InvitesAndFriendsResponse(
@@ -94,10 +96,10 @@ public class FriendshipService {
         return friendshipRepository.existsByUsersIdsAndStatus(user1, user2, FriendshipStatus.ACCEPTED);
     }
 
-    private FriendshipInfo getFriendshipInfo(Friendship friendship, UUID userId){
+    private FriendshipInfo getFriendshipInfo(Friendship friendship, UUID userId, Function<NeeNeUser, BasicUserInfo> toUserInfo){
         return new FriendshipInfo(
                 friendship.getId(),
-                mapEntityUserToBasicUserInfo(getOtherUser(friendship, userId))
+                toUserInfo.apply(getOtherUser(friendship, userId))
         );
     }
 
@@ -106,9 +108,5 @@ public class FriendshipService {
         if (receiverId.equals(userId)) return friendship.getSender();
 
         return friendship.getReceiver();
-    }
-
-    private BasicUserInfo mapEntityUserToBasicUserInfo(NeeNeUser user){
-        return userService.toBasicUserInfo(user);
     }
 }

@@ -90,9 +90,10 @@ public class CrossStitchPatternController {
     @GetMapping("/user/{authorId}")
     public ResponseEntity<Page<BasicPatternInfo>> getUserPatterns(
             @ParameterObject Pageable pageable,
-            @PathVariable UUID authorId
+            @PathVariable UUID authorId,
+            @AuthenticationPrincipal UUID userId
     ){
-        Page<BasicPatternInfo> patterns = crossStitchPatternService.getUserPatterns(authorId, pageable);
+        Page<BasicPatternInfo> patterns = crossStitchPatternService.getUserPatterns(authorId, userId, pageable);
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
     }
 

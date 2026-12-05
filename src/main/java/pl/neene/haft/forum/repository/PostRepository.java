@@ -99,29 +99,28 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     """)
     Slice<PostView> findMine(@Param("userId") UUID userId, Pageable pageable);
 
-@Query("""
-    SELECT p.id AS id,
-           a AS author,
-           p.content AS content,
-           p.createdAt AS createdAt,
-           p.editedAt AS editedAt,
-           g.id AS groupId,
-           g.name AS groupName
-    FROM Post p
-    JOIN p.author a
-    LEFT JOIN p.group g
-    WHERE a.id <> :userId
-      AND (
-            g IS NULL
-         OR g.visibility = ForumGroupVisibility.PUBLIC
-         OR EXISTS (
-              SELECT 1 FROM ForumGroupMember m
-              WHERE m.group.id = g.id
-                AND m.user.id = :userId
-            )
-      )
-    ORDER BY p.createdAt DESC, p.id DESC
-    """)
+    @Query("""
+        SELECT p.id AS id,
+               a AS author,
+               p.content AS content,
+               p.createdAt AS createdAt,
+               p.editedAt AS editedAt,
+               g.id AS groupId,
+               g.name AS groupName
+        FROM Post p
+        JOIN p.author a
+        LEFT JOIN p.group g
+        WHERE (
+                g IS NULL
+             OR g.visibility = ForumGroupVisibility.PUBLIC
+             OR EXISTS (
+                  SELECT 1 FROM ForumGroupMember m
+                  WHERE m.group.id = g.id
+                    AND m.user.id = :userId
+                )
+          )
+        ORDER BY p.createdAt DESC, p.id DESC
+        """)
     Slice<PostView> findFeed(
             @Param("userId") UUID userId,
             Pageable pageable

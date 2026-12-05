@@ -26,12 +26,18 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
     @Query("""
         SELECT f
         FROM Friendship f
+        WHERE (f.sender.id = :a AND f.receiver.id = :b) OR (f.sender.id = :b AND f.receiver.id = :a)
+    """)
+    Optional<Friendship> findBetween(@Param("a") UUID userAId, @Param("b") UUID userBId);
+
+    @Query("""
+        SELECT f
+        FROM Friendship f
         JOIN FETCH f.sender
         JOIN FETCH f.receiver
-        WHERE f.receiver.id = :userId
-        OR (f.sender.id = :userId AND f.status = FriendshipStatus.ACCEPTED)
+        WHERE f.receiver.id = :userId OR f.sender.id = :userId
     """)
-    List<Friendship> findInvitesAndFriends(UUID userId);
+    List<Friendship> findMyFriendships(UUID userId);
 
     @Query("""
     SELECT COUNT (f) > 0

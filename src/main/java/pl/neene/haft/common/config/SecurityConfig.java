@@ -23,11 +23,12 @@ public class SecurityConfig {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/auth/edit").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/patterns").permitAll()
                         .requestMatchers("/api/patterns/**").authenticated()
                         .requestMatchers("/api/friend/**").authenticated()
-                        .requestMatchers("/api/users/me").authenticated()
+                        .requestMatchers("/api/users/me", "/api/users/online").authenticated()
                         .requestMatchers("/api/users/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()

@@ -16,6 +16,10 @@ public record UpdateProfileRequest(
         @Size(min = 5, max = 72, message = "Password must be between 5 and 72 characters long")
         String password,
 
+        @Schema(description = "New password. Omit to keep the current one.")
+        @Size(min = 5, max = 72, message = "New password must be between 5 and 72 characters long")
+        String newPassword,
+
         @Email
         String email,
 

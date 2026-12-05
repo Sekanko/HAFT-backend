@@ -103,6 +103,11 @@ public class AuthService {
             user.setUsername(username);
         }
 
+        if (request.newPassword() != null) {
+            user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+            log.info("User {} changed password", userId);
+        }
+
         setIfPresent(request.firstName(), user::setFirstName);
         setIfPresent(request.lastName(), user::setLastName);
         setIfPresent(request.visibility(), user::setVisibility);

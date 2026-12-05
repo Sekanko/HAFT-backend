@@ -10,8 +10,14 @@ import pl.neene.haft.auth.exceptions.UserDoesNotExist;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.media.service.MediaService;
+import pl.neene.haft.realtime.service.PresenceService;
+import pl.neene.haft.users.model.Friendship;
+import pl.neene.haft.users.model.FriendshipRelation;
+import pl.neene.haft.users.model.FriendshipStatus;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.records.MyProfileResponse;
+import pl.neene.haft.users.records.OnlineUsersResponse;
+import pl.neene.haft.users.records.UserProfileResponse;
 import pl.neene.haft.users.records.UsersSliceResponse;
 import pl.neene.haft.users.repositories.FriendshipRepository;
 
@@ -29,9 +35,29 @@ public class NeeNeUserService {
     private final NeeNeUserRepository userRepository;
     private final FriendshipRepository friendshipRepository;
     private final MediaService mediaService;
+    private final PresenceService presenceService;
 
     public BasicUserInfo getUser(UUID userId, UUID viewerId) {
         return toBasicUserInfo(getUserOrThrow(userId), viewerId);
+    }
+
+    public UserProfileResponse getUserProfile(UUID userId, UUID viewerId) {
+        BasicUserInfo user = getUser(userId, viewerId);
+        if (viewerId == null) return toProfile(user, FriendshipRelation.NONE, null);
+        if (userId.equals(viewerId)) return toProfile(user, FriendshipRelation.SELF, null);
+
+        return friendshipRepository.findBetween(viewerId, userId)
+                .map(friendship -> toProfile(user, relationOf(friendship, viewerId), friendship.getId()))
+                .orElseGet(() -> toProfile(user, FriendshipRelation.NONE, null));
+    }
+
+    public OnlineUsersResponse getOnlineFriends(UUID viewerId, Set<UUID> userIds) {
+        Set<UUID> friendIds = new HashSet<>(friendshipRepository.findFriendIds(viewerId));
+        List<UUID> online = userIds.stream()
+                .filter(id -> id.equals(viewerId) || friendIds.contains(id))
+                .filter(presenceService::isOnline)
+                .toList();
+        return new OnlineUsersResponse(online);
     }
 
     public MyProfileResponse getMyProfile(UUID userId) {
@@ -87,6 +113,25 @@ public class NeeNeUserService {
             log.warn("User not found with id {}", userId);
             return new UserDoesNotExist("User not found");
         });
+    }
+
+    private static FriendshipRelation relationOf(Friendship friendship, UUID viewerId) {
+        if (friendship.getStatus() == FriendshipStatus.ACCEPTED) return FriendshipRelation.FRIENDS;
+        return friendship.getSender().getId().equals(viewerId)
+                ? FriendshipRelation.INVITE_SENT
+                : FriendshipRelation.INVITE_RECEIVED;
+    }
+
+    private static UserProfileResponse toProfile(BasicUserInfo user, FriendshipRelation relation, UUID friendshipId) {
+        return new UserProfileResponse(
+                user.id(),
+                user.username(),
+                user.firstName(),
+                user.lastName(),
+                user.avatarUrl(),
+                relation,
+                friendshipId
+        );
     }
 
     private static boolean canSeeRealName(NeeNeUser user, UUID viewerId, Supplier<Set<UUID>> friendIds) {

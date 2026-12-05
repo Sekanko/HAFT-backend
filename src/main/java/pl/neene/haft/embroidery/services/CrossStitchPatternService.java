@@ -129,7 +129,8 @@ public class CrossStitchPatternService {
                 entity.getTitle(),
                 toUserInfo.apply(entity.getCreator()),
                 mediaService.url(entity.getImage()),
-                stats.get(entity.getId())
+                stats.get(entity.getId()),
+                entity.getVisibility()
         ));
     }
 

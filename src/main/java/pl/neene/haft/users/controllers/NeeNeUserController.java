@@ -2,16 +2,20 @@ package pl.neene.haft.users.controllers;
 
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.records.MyProfileResponse;
+import pl.neene.haft.users.records.OnlineUsersResponse;
+import pl.neene.haft.users.records.UserProfileResponse;
 import pl.neene.haft.users.records.UsersSliceResponse;
 import pl.neene.haft.users.service.NeeNeUserService;
 
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -26,13 +30,30 @@ public class NeeNeUserController {
         return ResponseEntity.status(HttpStatus.OK).body(profile);
     }
 
+    @GetMapping("/online")
+    @Operation(
+            summary = "Which of the given users are online",
+            description = """
+                    Returns ids of users connected over WebSocket right now.
+                    Only friends (and yourself) are reported, other ids are ignored.
+                    Pass all contacts at once, e.g. `?ids=a,b,c` (max 100).
+                    """
+    )
+    public ResponseEntity<OnlineUsersResponse> getOnlineUsers(
+            @AuthenticationPrincipal UUID viewerId,
+            @RequestParam @Size(max = 100, message = "Cannot check more than 100 users at once") Set<UUID> ids
+    ) {
+        OnlineUsersResponse result = userService.getOnlineFriends(viewerId, ids);
+        return ResponseEntity.status(HttpStatus.OK).body(result);
+    }
+
     @GetMapping("/{userId}")
-    public ResponseEntity<BasicUserInfo> getBasicUserInfo(
+    public ResponseEntity<UserProfileResponse> getUserProfile(
             @PathVariable UUID userId,
             @AuthenticationPrincipal UUID viewerId
     ) {
-        BasicUserInfo userInfo = userService.getUser(userId, viewerId);
-        return ResponseEntity.status(HttpStatus.OK).body(userInfo);
+        UserProfileResponse profile = userService.getUserProfile(userId, viewerId);
+        return ResponseEntity.status(HttpStatus.OK).body(profile);
     }
 
     @GetMapping("/search")

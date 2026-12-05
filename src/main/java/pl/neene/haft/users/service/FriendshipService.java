@@ -14,10 +14,9 @@ import pl.neene.haft.users.repositories.FriendshipRepository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.Predicate;
 
 @Slf4j
 @Service
@@ -78,22 +77,29 @@ public class FriendshipService {
     }
 
     public InvitesAndFriendsResponse getInviteAndFriendsList(UUID userId) {
-        List<Friendship> friendships = friendshipRepository.findInvitesAndFriends(userId);
+        List<Friendship> friendships = friendshipRepository.findMyFriendships(userId);
         Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(userId);
-        Map<FriendshipStatus, List<FriendshipInfo>> usersByFriendshipStatus = friendships.stream()
-                .collect(Collectors.groupingBy(
-                        Friendship::getStatus,
-                        Collectors.mapping(friendship ->  getFriendshipInfo(friendship, userId, toUserInfo), Collectors.toList()))
-                );
-
         return new InvitesAndFriendsResponse(
-                usersByFriendshipStatus.getOrDefault(FriendshipStatus.PENDING, List.of()),
-                usersByFriendshipStatus.getOrDefault(FriendshipStatus.ACCEPTED, List.of())
+                filterAndGetFriendshipInfos(friendships, userId, toUserInfo, f -> f.getStatus() == FriendshipStatus.PENDING && f.getReceiver().getId().equals(userId)),
+                filterAndGetFriendshipInfos(friendships, userId, toUserInfo, f -> f.getStatus() == FriendshipStatus.PENDING && f.getSender().getId().equals(userId)),
+                filterAndGetFriendshipInfos(friendships, userId, toUserInfo, f -> f.getStatus() == FriendshipStatus.ACCEPTED)
         );
     }
 
     public boolean areUsersFriends(UUID user1, UUID user2){
         return friendshipRepository.existsByUsersIdsAndStatus(user1, user2, FriendshipStatus.ACCEPTED);
+    }
+
+    private List<FriendshipInfo> filterAndGetFriendshipInfos(
+            List<Friendship> friendships,
+            UUID userId,
+            Function<NeeNeUser, BasicUserInfo> toUserInfo,
+            Predicate<Friendship> filter
+    ){
+        return friendships.stream()
+                .filter(filter)
+                .map(friendship -> getFriendshipInfo(friendship, userId, toUserInfo))
+                .toList();
     }
 
     private FriendshipInfo getFriendshipInfo(Friendship friendship, UUID userId, Function<NeeNeUser, BasicUserInfo> toUserInfo){

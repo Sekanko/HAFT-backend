@@ -41,4 +41,20 @@ render /init/policies/private.json.tpl "$PRIVATE_BUCKET" > /tmp/private.json
 s3api put-bucket-policy --bucket "$PUBLIC_BUCKET"  --policy file:///tmp/public.json
 s3api put-bucket-policy --bucket "$PRIVATE_BUCKET" --policy file:///tmp/private.json
 
+origins=$(printf '%s' "${CORS_ALLOWED_ORIGINS:-http://localhost:3000}" | sed -e 's/[[:space:]]//g' -e 's/,/","/g')
+cat > /tmp/cors.json <<EOF
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["$origins"],
+      "AllowedMethods": ["GET", "HEAD", "PUT"],
+      "AllowedHeaders": ["*"],
+      "ExposeHeaders": ["ETag"],
+      "MaxAgeSeconds": 3000
+    }
+  ]
+}
+EOF
+s3api put-bucket-cors --bucket "$PRIVATE_BUCKET" --cors-configuration file:///tmp/cors.json
+
 echo "S3 init completed"

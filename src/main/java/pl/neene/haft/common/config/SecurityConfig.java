@@ -35,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/posts", "/api/posts/**").authenticated()
                         .requestMatchers("/api/comments/**").authenticated()
                         .requestMatchers("/api/groups", "/api/groups/**").authenticated()
+                        .requestMatchers("/api/media/**").authenticated()
                 )
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)

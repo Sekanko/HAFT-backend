@@ -14,16 +14,31 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 public class S3Service {
+    private static final Duration DEFAULT_URL_TTL = Duration.ofMinutes(15);
+
+    public record PresignedUpload(String url, Map<String, String> headers, Instant expiresAt) {}
+    public record StoredObject(long size, String contentType) {}
+
     private final String bucketName;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -83,7 +98,7 @@ public class S3Service {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) deleteQuietly(key);
+                if (status == STATUS_ROLLED_BACK) deleteObjectQuietly(key);
             }
         });
     }
@@ -91,13 +106,13 @@ public class S3Service {
     public void deleteAfterCommit(String key){
         if (key == null) return;
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            deleteQuietly(key);
+            deleteObjectQuietly(key);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                deleteQuietly(key);
+                deleteObjectQuietly(key);
             }
         });
     }
@@ -112,6 +127,10 @@ public class S3Service {
     }
 
     public String generateUrl(String key){
+        return generateUrl(key, DEFAULT_URL_TTL);
+    }
+
+    public String generateUrl(String key, Duration ttl){
         if (key == null || key.isBlank()) return null;
 
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
@@ -120,14 +139,61 @@ public class S3Service {
                 .build();
 
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
-                .signatureDuration(Duration.ofMinutes(15))
+                .signatureDuration(ttl)
                 .getObjectRequest(getObjectRequest)
                 .build();
 
         return s3Presigner.presignGetObject(presignRequest).url().toString();
     }
 
-    private void deleteQuietly(String key){
+    public PresignedUpload presignUpload(String key, String contentType, long size, Duration ttl){
+        PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .contentType(contentType)
+                .contentLength(size)
+                .build();
+
+        PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
+                .signatureDuration(ttl)
+                .putObjectRequest(putObjectRequest)
+                .build();
+
+        PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(presignRequest);
+        Map<String, String> headers = presigned.signedHeaders().entrySet().stream()
+                .filter(header -> !header.getKey().equalsIgnoreCase("host"))
+                .collect(Collectors.toMap(Map.Entry::getKey, header -> String.join(",", header.getValue())));
+
+        return new PresignedUpload(presigned.url().toString(), headers, presigned.expiration());
+    }
+
+    public Optional<StoredObject> head(String key){
+        HeadObjectRequest request = HeadObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .build();
+        try {
+            HeadObjectResponse response = s3Client.headObject(request);
+            return Optional.of(new StoredObject(response.contentLength(), response.contentType()));
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) return Optional.empty();
+            throw e;
+        }
+    }
+
+    public byte[] readFirstBytes(String key, long count){
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .range("bytes=0-" + (count - 1))
+                .build();
+
+        return s3Client.getObjectAsBytes(request).asByteArray();
+    }
+
+    public void deleteObjectQuietly(String key){
         try {
             deleteObject(key);
         } catch (RuntimeException e) {

@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.media.enums.MediaFormat;
@@ -19,6 +20,7 @@ import java.util.UUID;
 @Setter
 @NoArgsConstructor
 @Table(name = "media")
+@BatchSize(size = 50)
 @Accessors(chain = true)
 public class Media {
     @Id

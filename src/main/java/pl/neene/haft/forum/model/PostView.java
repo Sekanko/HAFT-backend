@@ -9,7 +9,6 @@ public interface PostView {
     UUID getId();
     NeeNeUser getAuthor();
     String getContent();
-    String getImgKey();
     Instant getCreatedAt();
     Instant getEditedAt();
     UUID getGroupId();

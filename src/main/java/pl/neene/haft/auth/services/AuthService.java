@@ -14,7 +14,8 @@ import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
-import pl.neene.haft.common.services.S3Service;
+import pl.neene.haft.media.enums.MediaPurpose;
+import pl.neene.haft.media.service.MediaService;
 
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -27,7 +28,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
-    private final S3Service s3Service;
+    private final MediaService mediaService;
 
     public RegisterUserResponse register(@Valid RegisterUserRequest request) {
         String email = request.email();
@@ -79,7 +80,7 @@ public class AuthService {
     }
 
     @Transactional
-    public UpdateProfileResponse updateUserProfile(UUID userId, @Valid UpdateProfileRequest request, byte[] profilePicture) {
+    public UpdateProfileResponse updateUserProfile(UUID userId, @Valid UpdateProfileRequest request) {
         NeeNeUser user = userRepository.findById(userId).orElseThrow(() -> {
             log.warn("User with id {} not found", userId);
             return new UserDoesNotExist(userId.toString());
@@ -107,14 +108,8 @@ public class AuthService {
         setIfPresent(request.visibility(), user::setVisibility);
         setIfPresent(request.showRealName(), user::setShowRealName);
 
-        if (profilePicture != null){
-            String oldKey = user.getAvatarKey();
-            String newKey = "profile/" + UUID.randomUUID() + ".png";
-
-            s3Service.storeWithRollback(profilePicture, newKey);
-            s3Service.deleteAfterCommit(oldKey);
-
-            user.setAvatarKey(newKey);
+        if (request.avatarMediaId() != null) {
+            user.setAvatar(mediaService.replace(userId, user.getAvatar(), request.avatarMediaId(), MediaPurpose.AVATAR));
         }
 
         return new UpdateProfileResponse(userId);

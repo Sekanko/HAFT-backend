@@ -5,12 +5,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.services.AuthService;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.UUID;
 
 @RestController
@@ -80,22 +77,12 @@ public class AuthController {
                 .build();
     }
 
-    @PatchMapping(value = "/edit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PatchMapping("/edit")
     public ResponseEntity<UpdateProfileResponse> updateProfile(
-            @RequestPart("metadata") @Valid UpdateProfileRequest request,
-            @RequestPart(value = "picture", required = false) MultipartFile profilePicture,
+            @Valid @RequestBody UpdateProfileRequest request,
             @AuthenticationPrincipal UUID userId
     ){
-        UpdateProfileResponse result = authService.updateUserProfile(userId, request, toBytes(profilePicture));
+        UpdateProfileResponse result = authService.updateUserProfile(userId, request);
         return ResponseEntity.status(HttpStatus.OK).body(result);
-    }
-
-    private static byte[] toBytes(MultipartFile file) {
-        if (file == null || file.isEmpty()) return null;
-        try {
-            return file.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

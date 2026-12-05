@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import pl.neene.haft.common.enums.Visibility;
+import pl.neene.haft.media.model.Media;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -36,8 +37,9 @@ public class NeeNeUser {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
-    @Column(name = "avatar_key", length = 512)
-    private String avatarKey;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "avatar_media_id", unique = true)
+    private Media avatar;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "system_role", nullable = false, length = 20)

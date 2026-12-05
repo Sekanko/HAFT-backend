@@ -9,6 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.enums.Visibility;
+import pl.neene.haft.media.model.Media;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -47,11 +48,13 @@ public class CrossStitchPattern {
     @Column(name = "colors_count", nullable = false)
     private int colorCount;
 
-    @Column(name = "pattern_key", length = 512)
-    private String patternKey;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "image_media_id", unique = true)
+    private Media image;
 
-    @Column(name = "thumbnail_key", length = 512)
-    private String thumbnailKey;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "data_media_id", unique = true)
+    private Media data;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -1,10 +1,13 @@
 package pl.neene.haft.auth.records;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import pl.neene.haft.common.enums.Visibility;
+
+import java.util.UUID;
 
 import static pl.neene.haft.common.utils.Strings.trimToNull;
 
@@ -26,7 +29,9 @@ public record UpdateProfileRequest(
         @Size(max = 255, message = "Lastname cannot be longer than 255 characters")
         String lastName,
         Visibility visibility,
-        Boolean showRealName
+        Boolean showRealName,
+        @Schema(description = "Id of an uploaded file with purpose `AVATAR`. Replaces the current avatar.")
+        UUID avatarMediaId
 ) {
     public UpdateProfileRequest {
         email = trimToNull(email);

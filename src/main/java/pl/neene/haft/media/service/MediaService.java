@@ -20,7 +20,9 @@ import pl.neene.haft.media.repository.MediaRepository;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -85,6 +87,33 @@ public class MediaService {
             throw new InvalidMediaException("Media cannot be used here");
         }
         return media.setAttachedAt(Instant.now());
+    }
+
+    @Transactional
+    public Media replace(UUID ownerId, Media current, UUID replacementId, MediaPurpose purpose) {
+        if (current != null && current.getId().equals(replacementId)) return current;
+
+        Media replacement = claim(ownerId, replacementId, purpose);
+        release(current);
+        return replacement;
+    }
+
+    @Transactional
+    public List<Media> replaceAll(UUID ownerId, List<Media> current, List<UUID> replacementIds, MediaPurpose purpose) {
+        if (new HashSet<>(replacementIds).size() != replacementIds.size()) {
+            throw new InvalidMediaException("The same media cannot be attached twice");
+        }
+
+        Map<UUID, Media> currentById = current.stream()
+                .collect(Collectors.toMap(Media::getId, Function.identity()));
+        List<Media> replacement = replacementIds.stream()
+                .map(id -> currentById.containsKey(id) ? currentById.get(id) : claim(ownerId, id, purpose))
+                .collect(Collectors.toCollection(ArrayList::new));
+
+        current.stream()
+                .filter(media -> !replacementIds.contains(media.getId()))
+                .forEach(this::release);
+        return replacement;
     }
 
     @Transactional

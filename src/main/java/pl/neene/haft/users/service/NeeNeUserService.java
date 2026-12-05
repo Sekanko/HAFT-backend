@@ -9,7 +9,7 @@ import org.springframework.util.function.SingletonSupplier;
 import pl.neene.haft.auth.exceptions.UserDoesNotExist;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
-import pl.neene.haft.common.services.S3Service;
+import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.records.MyProfileResponse;
 import pl.neene.haft.users.records.UsersSliceResponse;
@@ -28,7 +28,7 @@ import java.util.function.Supplier;
 public class NeeNeUserService {
     private final NeeNeUserRepository userRepository;
     private final FriendshipRepository friendshipRepository;
-    private final S3Service s3Service;
+    private final MediaService mediaService;
 
     public BasicUserInfo getUser(UUID userId, UUID viewerId) {
         return toBasicUserInfo(getUserOrThrow(userId), viewerId);
@@ -42,7 +42,7 @@ public class NeeNeUserService {
                 user.getUsername(),
                 user.getFirstName(),
                 user.getLastName(),
-                getAvatarUrl(user.getAvatarKey()),
+                mediaService.url(user.getAvatar()),
                 user.getVisibility(),
                 user.isShowRealName()
         );
@@ -55,10 +55,6 @@ public class NeeNeUserService {
                 .toList();
 
         return new UsersSliceResponse(usersInfo, slice.hasNext());
-    }
-
-    public String getAvatarUrl(String avatarKey) {
-        return s3Service.generateUrl(avatarKey);
     }
 
     public BasicUserInfo toBasicUserInfo(NeeNeUser user, UUID viewerId) {
@@ -77,7 +73,7 @@ public class NeeNeUserService {
                     user.getUsername(),
                     namesVisible ? user.getFirstName() : null,
                     namesVisible ? user.getLastName() : null,
-                    getAvatarUrl(user.getAvatarKey())
+                    mediaService.url(user.getAvatar())
             );
         };
     }

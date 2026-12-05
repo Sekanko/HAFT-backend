@@ -22,6 +22,8 @@ import pl.neene.haft.forum.records.group.*;
 import pl.neene.haft.forum.records.member.*;
 import pl.neene.haft.forum.repository.ForumGroupMemberRepository;
 import pl.neene.haft.forum.repository.ForumGroupRepository;
+import pl.neene.haft.media.enums.MediaPurpose;
+import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
@@ -41,6 +43,7 @@ public class ForumGroupManagementService {
     private final ForumGroupService groupService;
     private final PostService postService;
     private final NeeNeUserService userService;
+    private final MediaService mediaService;
 
     @Transactional
     public GroupInfo createGroup(UUID userId, CreateGroupRequest request) {
@@ -48,6 +51,9 @@ public class ForumGroupManagementService {
         group.setName(request.name().strip());
         group.setDescription(blankToNull(request.description()));
         group.setVisibility(request.visibility());
+        if (request.avatarMediaId() != null) {
+            group.setAvatar(mediaService.claim(userId, request.avatarMediaId(), MediaPurpose.GROUP_AVATAR));
+        }
         ForumGroup saved = groupRepository.save(group);
 
         memberRepository.save(newMember(saved, userId, ForumGroupRole.OWNER, null));
@@ -98,17 +104,21 @@ public class ForumGroupManagementService {
         }
         if (request.description() != null) group.setDescription(blankToNull(request.description()));
         if (request.visibility() != null) group.setVisibility(request.visibility());
+        if (request.avatarMediaId() != null) {
+            group.setAvatar(mediaService.replace(userId, group.getAvatar(), request.avatarMediaId(), MediaPurpose.GROUP_AVATAR));
+        }
 
         return toGroupInfo(groupRepository.save(group), memberRepository.countByGroup_Id(groupId), me.getGroupRole());
     }
 
     @Transactional
     public void deleteGroup(UUID userId, UUID groupId) {
-        requireRole(groupId, userId, ForumGroupRole.OWNER);
+        ForumGroup group = requireRole(groupId, userId, ForumGroupRole.OWNER).getGroup();
 
         postService.deleteAllInGroup(groupId);
         memberRepository.deleteAllByGroup(groupId);
-        groupRepository.deleteById(groupId);
+        groupRepository.delete(group);
+        mediaService.release(group.getAvatar());
     }
 
     @Transactional
@@ -226,7 +236,7 @@ public class ForumGroupManagementService {
                 group.getId(),
                 group.getName(),
                 group.getDescription(),
-                userService.getAvatarUrl(group.getAvatarKey()),
+                mediaService.url(group.getAvatar()),
                 group.getVisibility(),
                 memberCount,
                 myRole,

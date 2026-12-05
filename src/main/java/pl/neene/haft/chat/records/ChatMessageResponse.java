@@ -1,6 +1,9 @@
 package pl.neene.haft.chat.records;
 
+import pl.neene.haft.media.records.MediaInfo;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record ChatMessageResponse(
@@ -8,6 +11,6 @@ public record ChatMessageResponse(
         UUID chatRoomId,
         UUID senderId,
         String content,
-        String imageUrl,
+        List<MediaInfo> attachments,
         Instant createdAt
 ) {}

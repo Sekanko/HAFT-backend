@@ -10,14 +10,14 @@ import org.springframework.stereotype.Service;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
-import pl.neene.haft.common.exceptions.BadRequestException;
-import pl.neene.haft.common.services.S3Service;
 import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
 import pl.neene.haft.interaction.records.InteractionStats;
 import pl.neene.haft.interaction.service.InteractionStatsService;
+import pl.neene.haft.media.enums.MediaPurpose;
+import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
@@ -31,19 +31,13 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 public class CrossStitchPatternService {
     private final CrossStitchPatternRepository crossStitchPatternRepository;
-    private final S3Service s3Service;
+    private final MediaService mediaService;
     private final NeeNeUserRepository userRepository;
     private final NeeNeUserService userService;
     private final InteractionStatsService statsService;
 
     @Transactional
-    public CreatePatternResponse createPattern(CreatePatternRequest request, byte[] thumbnail, byte[] patternImg, UUID userId) {
-        if (thumbnail == null || patternImg == null) throw new BadRequestException("Pattern and thumbnail files are required");
-
-        String key = UUID.randomUUID().toString();
-        String thumbnailKey = "thumbnails/" + key + ".json";
-        String patternKey = "patterns/" + key + ".png";
-
+    public CreatePatternResponse createPattern(CreatePatternRequest request, UUID userId) {
         NeeNeUser owner = userRepository.getReferenceById(userId);
 
         CrossStitchPattern newPattern = new CrossStitchPattern()
@@ -54,13 +48,10 @@ public class CrossStitchPatternService {
                 .setCanvasWidth(request.canvasWidth())
                 .setCanvasHeight(request.canvasHeight())
                 .setColorCount(request.colorCount())
-                .setThumbnailKey(thumbnailKey)
-                .setPatternKey(patternKey);
+                .setImage(mediaService.claim(userId, request.imageMediaId(), MediaPurpose.PATTERN_IMAGE))
+                .setData(mediaService.claim(userId, request.dataMediaId(), MediaPurpose.PATTERN_DATA));
 
         UUID id = crossStitchPatternRepository.save(newPattern).getId();
-
-        s3Service.storeWithRollback(thumbnail, thumbnailKey);
-        s3Service.storeWithRollback(patternImg, patternKey);
 
         log.info("Pattern created: {}", newPattern);
         return new CreatePatternResponse("Pattern saved successfully.", id);
@@ -89,8 +80,8 @@ public class CrossStitchPatternService {
         CrossStitchPattern pattern = getPatternOrThrow(patternId, userId);
 
         crossStitchPatternRepository.delete(pattern);
-        s3Service.deleteAfterCommit(pattern.getThumbnailKey());
-        s3Service.deleteAfterCommit(pattern.getPatternKey());
+        mediaService.release(pattern.getImage());
+        mediaService.release(pattern.getData());
 
         return DeletePatternResponse.SUCCESS;
     }
@@ -137,14 +128,14 @@ public class CrossStitchPatternService {
                 entity.getId(),
                 entity.getTitle(),
                 toUserInfo.apply(entity.getCreator()),
-                s3Service.generateUrl(entity.getPatternKey()),
+                mediaService.url(entity.getImage()),
                 stats.get(entity.getId())
         ));
     }
 
     private ObjectS3Url getObjectUrl(CrossStitchPattern pattern){
-        String thumbnailUrl = s3Service.generateUrl(pattern.getThumbnailKey());
-        String patternUrl = s3Service.generateUrl(pattern.getPatternKey());
+        String thumbnailUrl = mediaService.url(pattern.getData());
+        String patternUrl = mediaService.url(pattern.getImage());
 
         return new ObjectS3Url(thumbnailUrl, patternUrl);
     }

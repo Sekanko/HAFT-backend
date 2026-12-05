@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import pl.neene.haft.forum.enums.ForumGroupVisibility;
+import pl.neene.haft.media.model.Media;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -23,8 +24,9 @@ public class ForumGroup {
     @Column(columnDefinition = "text")
     private String description;
 
-    @Column(length = 512)
-    private String avatarKey;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "avatar_media_id", unique = true)
+    private Media avatar;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)

@@ -86,7 +86,7 @@ public class ChatService {
         participantRepository.updateLastReadAt(userId, chatId, chatMessage.getCreatedAt());
 
         if (imgKey != null){
-            s3Service.store(img, imgKey, false);
+            s3Service.storeWithRollback(img, imgKey, false);
         }
 
         ChatMessageResponse result = toChatMessageResponse(chatMessage, chatId);

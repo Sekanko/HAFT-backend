@@ -6,8 +6,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.common.exceptions.BadRequestException;
 import pl.neene.haft.common.services.S3Service;
@@ -57,8 +55,7 @@ public class PostService {
         UUID postId = postRepository.save(post).getId();
 
         if (imgKey != null) {
-            s3Service.store(image, getPostImgS3PathFromKey(imgKey), true);
-            deleteImageIfRolledBack(imgKey);
+            s3Service.storeWithRollback(image, getPostImgS3PathFromKey(imgKey), true);
         }
         return new CreatePostResponse(postId);
     }
@@ -78,9 +75,8 @@ public class PostService {
             String oldKey = post.getImgKey();
             String newKey = UUID.randomUUID().toString();
 
-            s3Service.store(image, getPostImgS3PathFromKey(newKey), true);
-            deleteImageIfRolledBack(newKey);
-            deleteImageAfterCommit(oldKey);
+            s3Service.storeWithRollback(image, getPostImgS3PathFromKey(newKey), true);
+            s3Service.deleteAfterCommit(getPostImgS3PathFromKey(oldKey), true);
 
             post.setImgKey(newKey);
         }
@@ -118,14 +114,14 @@ public class PostService {
         if (!isAllowed) throw new PostNotFoundException(POST_NOT_FOUND);
 
         postRepository.delete(post);
-        deleteImageAfterCommit(post.getImgKey());
+        s3Service.deleteAfterCommit(getPostImgS3PathFromKey(post.getImgKey()), true);
     }
 
     @Transactional
     public void deleteAllInGroup(UUID groupId) {
         List<String> imgKeys = postRepository.findImgKeysByGroup(groupId);
         postRepository.deleteAllByGroup(groupId);
-        imgKeys.forEach(this::deleteImageAfterCommit);
+        imgKeys.forEach(imgKey -> s3Service.deleteAfterCommit(getPostImgS3PathFromKey(imgKey), true));
     }
 
     public PostSliceResponse getPosts(UUID userId, Pageable pageable) {
@@ -149,33 +145,6 @@ public class PostService {
     private static String contentOrNull(ForumPostRequest request) {
         String content = request == null ? null : request.content();
         return content == null || content.isBlank() ? null : content;
-    }
-
-    private void deleteImageIfRolledBack(String imgKey) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) deleteImageQuietly(imgKey);
-            }
-        });
-    }
-
-    private void deleteImageAfterCommit(String imgKey) {
-        if (imgKey == null) return;
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                deleteImageQuietly(imgKey);
-            }
-        });
-    }
-
-    private void deleteImageQuietly(String imgKey) {
-        try {
-            s3Service.deleteObject(getPostImgS3PathFromKey(imgKey), true);
-        } catch (RuntimeException e) {
-            log.warn("Failed to delete post image {} from S3", imgKey, e);
-        }
     }
 
     private static String getPostImgS3PathFromKey(String imgKey) {

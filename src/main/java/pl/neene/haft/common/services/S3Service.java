@@ -1,8 +1,11 @@
 package pl.neene.haft.common.services;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -19,6 +22,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import java.net.URI;
 import java.time.Duration;
 
+@Slf4j
 @Service
 public class S3Service {
     private final String publicGalleryBucketName;
@@ -79,6 +83,31 @@ public class S3Service {
         s3Client.putObject(request, requestBody);
     }
 
+    public void storeWithRollback(byte[] content, String key, boolean isPublic){
+        store(content, key, isPublic);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) deleteQuietly(key, isPublic);
+            }
+        });
+    }
+
+    public void deleteAfterCommit(String key, boolean isPublic){
+        if (key == null) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteQuietly(key, isPublic);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteQuietly(key, isPublic);
+            }
+        });
+    }
+
     public void deleteObject(String key, boolean isPublic){
         DeleteObjectRequest request = DeleteObjectRequest.builder()
                 .bucket(getBucketFromIsPublic(isPublic))
@@ -118,6 +147,14 @@ public class S3Service {
 
         s3Client.copyObject(copyObjectRequest);
         deleteObject(key, isPublic);
+    }
+
+    private void deleteQuietly(String key, boolean isPublic){
+        try {
+            deleteObject(key, isPublic);
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete {} from S3", key, e);
+        }
     }
 
     private String getBucketFromIsPublic(boolean isPublic){

@@ -7,8 +7,6 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
@@ -62,10 +60,8 @@ public class CrossStitchPatternService {
 
         UUID id = crossStitchPatternRepository.save(newPattern).getId();
 
-        s3Service.store(thumbnail, thumbnailKey, isPublic);
-        deleteIfRolledBack(thumbnailKey, isPublic);
-        s3Service.store(patternImg, patternKey, isPublic);
-        deleteIfRolledBack(patternKey, isPublic);
+        s3Service.storeWithRollback(thumbnail, thumbnailKey, isPublic);
+        s3Service.storeWithRollback(patternImg, patternKey, isPublic);
 
         log.info("Pattern created: {}", newPattern);
         return new CreatePatternResponse("Pattern saved successfully.", id);
@@ -182,23 +178,6 @@ public class CrossStitchPatternService {
             log.warn("Pattern {} is not readable for user: {}", patternId, userId);
             return new CrossStitchPatternNotFoundException("Cannot find pattern with provided id");
         });
-    }
-
-    private void deleteIfRolledBack(String key, boolean isPublic) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) deleteQuietly(key, isPublic);
-            }
-        });
-    }
-
-    private void deleteQuietly(String key, boolean isPublic) {
-        try {
-            s3Service.deleteObject(key, isPublic);
-        } catch (RuntimeException e) {
-            log.warn("Failed to delete pattern file {} from S3", key, e);
-        }
     }
 
     private CrossStitchPattern getPatternOrThrow(UUID patternId, UUID userId){

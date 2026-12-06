@@ -3,6 +3,7 @@ package pl.neene.haft.embroidery.repositories;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
@@ -72,4 +73,8 @@ public interface FavouritePatternRepository extends JpaRepository<FavouritePatte
         GROUP BY fp.pattern.creator.id
     """)
     List<TargetCountView> countUserFavouritesByCreator(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM FavouritePattern fp WHERE fp.user.id = :userId")
+    int deleteAllByUser(@Param("userId") UUID userId);
 }

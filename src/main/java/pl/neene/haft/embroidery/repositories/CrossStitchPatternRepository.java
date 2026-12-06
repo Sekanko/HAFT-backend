@@ -120,4 +120,7 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
         WHERE csp.id IN :ids
     """)
     List<CrossStitchPattern> findAllWithCreatorByIdIn(@Param("ids") Collection<UUID> ids);
+
+    @Query("SELECT csp.id FROM CrossStitchPattern csp WHERE csp.creator.id = :creatorId")
+    List<UUID> findIdsByCreatorId(@Param("creatorId") UUID creatorId);
 }

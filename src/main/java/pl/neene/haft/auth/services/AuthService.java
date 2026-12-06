@@ -29,7 +29,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final MediaService mediaService;
+    private final EmailVerificationService emailVerificationService;
 
+    @Transactional
     public RegisterUserResponse register(@Valid RegisterUserRequest request) {
         String email = request.email();
         validateEmail(email);
@@ -43,6 +45,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setVisibility(Visibility.PUBLIC);
         userRepository.save(user);
+        emailVerificationService.sendVerification(user);
 
         log.info("User registered: {}", user);
 
@@ -92,9 +95,11 @@ public class AuthService {
         }
 
         String email = request.email();
-        if (email != null && !email.equals(user.getEmail())) {
+        boolean emailChanged = email != null && !email.equals(user.getEmail());
+        if (emailChanged) {
             validateEmail(email);
             user.setEmail(email);
+            user.setEmailVerifiedAt(null);
         }
 
         String username = request.username();
@@ -116,6 +121,8 @@ public class AuthService {
         if (request.avatarMediaId() != null) {
             user.setAvatar(mediaService.replace(userId, user.getAvatar(), request.avatarMediaId(), MediaPurpose.AVATAR));
         }
+
+        if (emailChanged) emailVerificationService.sendVerification(user);
 
         return new UpdateProfileResponse(userId);
     }

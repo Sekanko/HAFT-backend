@@ -1,6 +1,7 @@
 package pl.neene.haft.users.repositories;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.users.model.Friendship;
@@ -54,4 +55,8 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
     AND (f.sender.id = :userId OR f.receiver.id = :userId)
 """)
     List<UUID> findFriendIds(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM Friendship f WHERE f.sender.id = :userId OR f.receiver.id = :userId")
+    int deleteAllByUser(@Param("userId") UUID userId);
 }

@@ -66,7 +66,9 @@ public class NeeNeUserService {
                 user.getLastName(),
                 mediaService.url(user.getAvatar()),
                 user.getVisibility(),
-                user.isShowRealName()
+                user.isShowRealName(),
+                user.getEmailVerifiedAt() != null,
+                user.getDeletionScheduledAt()
         );
     }
 

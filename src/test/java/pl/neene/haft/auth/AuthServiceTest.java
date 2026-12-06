@@ -16,6 +16,7 @@ import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.records.*;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.auth.services.AuthService;
+import pl.neene.haft.auth.services.EmailVerificationService;
 import pl.neene.haft.auth.services.JwtService;
 import pl.neene.haft.auth.services.RefreshTokenService;
 
@@ -40,6 +41,9 @@ public class AuthServiceTest {
 
     @Mock
     private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private EmailVerificationService emailVerificationService;
 
     @InjectMocks
     private AuthService authService;
@@ -67,6 +71,7 @@ public class AuthServiceTest {
             RegisterUserResponse expectedResponse = RegisterUserResponse.SUCCESS;
 
             verify(userRepository, times(1)).save(any());
+            verify(emailVerificationService, times(1)).sendVerification(any());
             assertEquals(expectedResponse, response);
         }
 

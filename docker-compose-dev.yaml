@@ -46,6 +46,12 @@ services:
       - ./infrastructure/seaweedfs:/init:ro
     entrypoint: [ "/bin/sh", "/init/init.sh" ]
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   app:
     build: .
     ports:
@@ -60,6 +66,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/local-haft
       S3_API_ENDPOINT: http://seaweedfs:8333
       S3_PUBLIC_ENDPOINT: http://127.0.0.1:8333
+      SPRING_MAIL_HOST: mailpit
 
 volumes:
   postgres_data:

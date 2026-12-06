@@ -124,4 +124,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             @Param("userId") UUID userId,
             Pageable pageable
     );
+
+    @Query("SELECT p.id FROM Post p WHERE p.author.id = :authorId")
+    List<UUID> findIdsByAuthorId(@Param("authorId") UUID authorId);
 }

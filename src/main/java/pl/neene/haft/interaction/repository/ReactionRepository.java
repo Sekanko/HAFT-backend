@@ -2,6 +2,7 @@ package pl.neene.haft.interaction.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.embroidery.model.PatternUserView;
@@ -90,4 +91,8 @@ public interface ReactionRepository extends JpaRepository<Reaction, UUID> {
         GROUP BY r.pattern.creator.id
     """)
     List<TargetCountView> countUserPatternReactionsByCreator(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM Reaction r WHERE r.user.id = :userId")
+    int deleteAllByUser(@Param("userId") UUID userId);
 }

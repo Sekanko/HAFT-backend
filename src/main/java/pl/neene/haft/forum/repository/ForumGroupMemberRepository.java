@@ -65,4 +65,15 @@ public interface ForumGroupMemberRepository extends JpaRepository<ForumGroupMemb
     @Modifying
     @Query("DELETE FROM ForumGroupMember m WHERE m.group.id = :groupId")
     int deleteAllByGroup(@Param("groupId") UUID groupId);
+
+    @Query("""
+    SELECT m.group.id
+    FROM ForumGroupMember m
+    WHERE m.user.id = :userId AND m.groupRole = ForumGroupRole.OWNER
+    """)
+    List<UUID> findOwnedGroupIds(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM ForumGroupMember m WHERE m.user.id = :userId")
+    int deleteAllByUser(@Param("userId") UUID userId);
 }

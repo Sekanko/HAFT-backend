@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,6 +21,16 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
                   AND ((f.sender.id = :viewerId AND f.receiver.id = c.id)
                     OR (f.receiver.id = :viewerId AND f.sender.id = c.id))
          )))
+    """;
+
+    // do as a separate column when scaling
+    String POPULARITY_SCORE = """
+        (3 * (SELECT COUNT(fp) FROM FavouritePattern fp
+              WHERE fp.pattern = csp AND fp.user <> csp.creator AND fp.createdAt >= :since)
+         + 2 * (SELECT COUNT(cm) FROM Comment cm
+                WHERE cm.pattern = csp AND cm.author <> csp.creator AND cm.createdAt >= :since)
+         + (SELECT COUNT(r) FROM Reaction r
+            WHERE r.pattern = csp AND r.user <> csp.creator AND r.createdAt >= :since))
     """;
 
     Optional<CrossStitchPattern> findByIdAndCreatorId(UUID id, UUID creatorId);
@@ -64,4 +75,18 @@ public interface CrossStitchPatternRepository extends JpaRepository<CrossStitchP
             @Param("viewerId") UUID viewerId,
             Pageable pageable
     );
+
+    @Query("""
+        SELECT csp
+        FROM CrossStitchPattern csp
+        JOIN FETCH csp.creator
+        WHERE csp.visibility = Visibility.PUBLIC
+          AND
+    """ + POPULARITY_SCORE + """
+          > 0
+        ORDER BY
+    """ + POPULARITY_SCORE + """
+        DESC, csp.createdAt DESC, csp.id
+    """)
+    Page<CrossStitchPattern> findPopularPublicPatterns(@Param("since") Instant since, Pageable pageable);
 }

@@ -25,7 +25,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/edit").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/api/patterns").permitAll()
+                        .requestMatchers("/api/patterns", "/api/patterns/popular").permitAll()
                         .requestMatchers("/api/patterns/**").authenticated()
                         .requestMatchers("/api/friend/**").authenticated()
                         .requestMatchers("/api/users/me", "/api/users/online").authenticated()

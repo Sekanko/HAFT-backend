@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import pl.neene.haft.embroidery.enums.PopularityPeriod;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.services.CrossStitchPatternService;
 
@@ -71,6 +72,15 @@ public class CrossStitchPatternController {
     ){
         Page<BasicPatternInfo> patterns = crossStitchPatternService.getMyPattersPage(pageable, userId);
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
+    }
+
+    @GetMapping("/popular")
+    public ResponseEntity<Page<BasicPatternInfo>> getPopularPatterns(
+            @RequestParam(defaultValue = "WEEK") PopularityPeriod period,
+            @ParameterObject Pageable pageable,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.getPopularPatternsPage(period, pageable, userId));
     }
 
     @GetMapping("/favourites")

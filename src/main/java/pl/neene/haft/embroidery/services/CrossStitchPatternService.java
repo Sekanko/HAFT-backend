@@ -13,6 +13,7 @@ import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
 import pl.neene.haft.common.exceptions.ConflictException;
+import pl.neene.haft.embroidery.enums.PopularityPeriod;
 import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
 import pl.neene.haft.embroidery.model.FavouritePattern;
@@ -27,6 +28,7 @@ import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 
@@ -124,6 +126,12 @@ public class CrossStitchPatternService {
         return getBasicPatternInfos(viewerId, page);
     }
 
+    public Page<BasicPatternInfo> getPopularPatternsPage(PopularityPeriod period, Pageable pageable, UUID userId) {
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        Page<CrossStitchPattern> page = crossStitchPatternRepository.findPopularPublicPatterns(period.since(Instant.now()), unsorted);
+        return getBasicPatternInfos(userId, page);
+    }
+
     @Transactional
     public FavouritePatternResponse addToFavourites(UUID patternId, UUID userId) {
         CrossStitchPattern pattern = getReadablePatternOrThrow(patternId, userId);
@@ -165,7 +173,7 @@ public class CrossStitchPatternService {
     private Page<BasicPatternInfo> getBasicPatternInfos(UUID viewerId, Page<CrossStitchPattern> page) {
         List<UUID> ids = page.getContent().stream().map(CrossStitchPattern::getId).toList();
         Map<UUID, InteractionStats> stats = statsService.forPatterns(ids, viewerId);
-        Set<UUID> favourites = favouriteRepository.findFavouriteIdsAmong(viewerId, ids);
+        Set<UUID> favourites = getFavouriteIds(viewerId, ids);
 
         Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(viewerId);
 
@@ -178,6 +186,11 @@ public class CrossStitchPatternService {
                 entity.getVisibility(),
                 favourites.contains(entity.getId())
         ));
+    }
+
+    private Set<UUID> getFavouriteIds(UUID viewerId, Collection<UUID> patternIds) {
+        if (viewerId == null || patternIds.isEmpty()) return Set.of();
+        return favouriteRepository.findFavouriteIdsAmong(viewerId, patternIds);
     }
 
     private ObjectS3Url getObjectUrl(CrossStitchPattern pattern){

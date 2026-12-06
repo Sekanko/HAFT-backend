@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import pl.neene.haft.forum.enums.ForumGroupVisibility;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostAttachmentView;
 import pl.neene.haft.forum.model.PostView;

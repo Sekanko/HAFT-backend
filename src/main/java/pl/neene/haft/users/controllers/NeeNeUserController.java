@@ -1,9 +1,9 @@
 package pl.neene.haft.users.controllers;
 
-import lombok.RequiredArgsConstructor;
-import org.springdoc.core.annotations.ParameterObject;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

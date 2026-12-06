@@ -4,16 +4,22 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import pl.neene.haft.auth.model.NeeNeUser;
 import pl.neene.haft.auth.repositories.NeeNeUserRepository;
 import pl.neene.haft.common.enums.Visibility;
+import pl.neene.haft.common.exceptions.ConflictException;
 import pl.neene.haft.embroidery.exceptions.CrossStitchPatternNotFoundException;
 import pl.neene.haft.embroidery.model.CrossStitchPattern;
+import pl.neene.haft.embroidery.model.FavouritePattern;
+import pl.neene.haft.embroidery.model.FavouritePatternId;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
+import pl.neene.haft.embroidery.repositories.FavouritePatternRepository;
 import pl.neene.haft.interaction.records.InteractionStats;
 import pl.neene.haft.interaction.service.InteractionStatsService;
 import pl.neene.haft.media.enums.MediaPurpose;
@@ -21,9 +27,7 @@ import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Function;
 
 @Slf4j
@@ -35,6 +39,7 @@ public class CrossStitchPatternService {
     private final NeeNeUserRepository userRepository;
     private final NeeNeUserService userService;
     private final InteractionStatsService statsService;
+    private final FavouritePatternRepository favouriteRepository;
 
     @Transactional
     public CreatePatternResponse createPattern(CreatePatternRequest request, UUID userId) {
@@ -99,7 +104,8 @@ public class CrossStitchPatternService {
                 pattern.getCanvasWidth(),
                 pattern.getCanvasDensity(),
                 urls,
-                statsService.forPattern(patternId, userId)
+                statsService.forPattern(patternId, userId),
+                userId != null && favouriteRepository.existsById(new FavouritePatternId(userId, patternId))
         );
     }
 
@@ -118,10 +124,49 @@ public class CrossStitchPatternService {
         return getBasicPatternInfos(viewerId, page);
     }
 
+    @Transactional
+    public FavouritePatternResponse addToFavourites(UUID patternId, UUID userId) {
+        CrossStitchPattern pattern = getReadablePatternOrThrow(patternId, userId);
+        FavouritePatternId id = new FavouritePatternId(userId, patternId);
+        if (favouriteRepository.existsById(id)) {
+            return new FavouritePatternResponse(patternId, true);
+        }
+
+        FavouritePattern favourite = new FavouritePattern()
+                .setId(id)
+                .setUser(userRepository.getReferenceById(userId))
+                .setPattern(pattern);
+        try {
+            favouriteRepository.saveAndFlush(favourite);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("Pattern is already being added to favourites, try again");
+        }
+
+        log.info("Pattern {} added to favourites of {}", patternId, userId);
+        return new FavouritePatternResponse(patternId, true);
+    }
+
+    @Transactional
+    public FavouritePatternResponse removeFromFavourites(UUID patternId, UUID userId) {
+        favouriteRepository.findById(new FavouritePatternId(userId, patternId)).ifPresent(favourite -> {
+            favouriteRepository.delete(favourite);
+            log.info("Pattern {} removed from favourites of {}", patternId, userId);
+        });
+        return new FavouritePatternResponse(patternId, false);
+    }
+
+    public Page<BasicPatternInfo> getFavouritesPage(Pageable pageable, UUID userId) {
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        Page<CrossStitchPattern> page = favouriteRepository.findReadableFavourites(userId, unsorted);
+        return getBasicPatternInfos(userId, page);
+    }
+
     @NonNull
     private Page<BasicPatternInfo> getBasicPatternInfos(UUID viewerId, Page<CrossStitchPattern> page) {
-        Map<UUID, InteractionStats> stats = statsService.forPatterns(
-                page.getContent().stream().map(CrossStitchPattern::getId).toList(), viewerId);
+        List<UUID> ids = page.getContent().stream().map(CrossStitchPattern::getId).toList();
+        Map<UUID, InteractionStats> stats = statsService.forPatterns(ids, viewerId);
+        Set<UUID> favourites = favouriteRepository.findFavouriteIdsAmong(viewerId, ids);
+
         Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(viewerId);
 
         return page.map(entity -> new BasicPatternInfo(
@@ -130,7 +175,8 @@ public class CrossStitchPatternService {
                 toUserInfo.apply(entity.getCreator()),
                 mediaService.url(entity.getImage()),
                 stats.get(entity.getId()),
-                entity.getVisibility()
+                entity.getVisibility(),
+                favourites.contains(entity.getId())
         ));
     }
 

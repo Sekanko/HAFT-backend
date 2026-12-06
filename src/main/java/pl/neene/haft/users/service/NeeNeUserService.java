@@ -14,11 +14,7 @@ import pl.neene.haft.realtime.service.PresenceService;
 import pl.neene.haft.users.model.Friendship;
 import pl.neene.haft.users.model.FriendshipRelation;
 import pl.neene.haft.users.model.FriendshipStatus;
-import pl.neene.haft.users.records.BasicUserInfo;
-import pl.neene.haft.users.records.MyProfileResponse;
-import pl.neene.haft.users.records.OnlineUsersResponse;
-import pl.neene.haft.users.records.UserProfileResponse;
-import pl.neene.haft.users.records.UsersSliceResponse;
+import pl.neene.haft.users.records.*;
 import pl.neene.haft.users.repositories.FriendshipRepository;
 
 import java.util.HashSet;

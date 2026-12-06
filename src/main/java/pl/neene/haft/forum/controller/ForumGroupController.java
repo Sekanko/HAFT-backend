@@ -7,8 +7,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import pl.neene.haft.forum.records.group.*;
-import pl.neene.haft.forum.records.member.*;
+import pl.neene.haft.forum.records.group.CreateGroupRequest;
+import pl.neene.haft.forum.records.group.GroupInfo;
+import pl.neene.haft.forum.records.group.GroupSliceResponse;
+import pl.neene.haft.forum.records.group.UpdateGroupRequest;
+import pl.neene.haft.forum.records.member.AddGroupMemberRequest;
+import pl.neene.haft.forum.records.member.ChangeGroupRoleRequest;
+import pl.neene.haft.forum.records.member.GroupMemberInfo;
+import pl.neene.haft.forum.records.member.GroupMemberSliceResponse;
 import pl.neene.haft.forum.service.ForumGroupManagementService;
 
 import java.util.UUID;

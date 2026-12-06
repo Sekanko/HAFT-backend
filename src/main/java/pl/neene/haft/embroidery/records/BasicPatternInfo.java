@@ -12,6 +12,7 @@ public record BasicPatternInfo(
         BasicUserInfo owner,
         String url,
         InteractionStats interactions,
-        Visibility visibility
+        Visibility visibility,
+        boolean isFavourite
 ) {
 }

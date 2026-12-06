@@ -73,6 +73,30 @@ public class CrossStitchPatternController {
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
     }
 
+    @GetMapping("/favourites")
+    public ResponseEntity<Page<BasicPatternInfo>> getFavouritePatterns(
+            @AuthenticationPrincipal UUID userId,
+            @ParameterObject Pageable pageable
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.getFavouritesPage(pageable, userId));
+    }
+
+    @PutMapping("/{patternId}/favourite")
+    public ResponseEntity<FavouritePatternResponse> addToFavourites(
+            @PathVariable UUID patternId,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.addToFavourites(patternId, userId));
+    }
+
+    @DeleteMapping("/{patternId}/favourite")
+    public ResponseEntity<FavouritePatternResponse> removeFromFavourites(
+            @PathVariable UUID patternId,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.removeFromFavourites(patternId, userId));
+    }
+
     @GetMapping("/user/{authorId}")
     public ResponseEntity<Page<BasicPatternInfo>> getUserPatterns(
             @ParameterObject Pageable pageable,

@@ -24,4 +24,5 @@
     <include file="db.changelog/changes/017-post-attachments.sql"/>
     <include file="db.changelog/changes/018-chat-message-attachments.sql"/>
     <include file="db.changelog/changes/019-pattern-files-as-media.sql"/>
+    <include file="db.changelog/changes/020-create-favourite-pattern-table.sql"/>
 </databaseChangeLog>

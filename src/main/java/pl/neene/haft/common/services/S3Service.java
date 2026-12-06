@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import pl.neene.haft.common.records.PresignedUpload;
+import pl.neene.haft.common.records.StoredObject;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -20,7 +22,6 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -29,9 +30,6 @@ import java.util.stream.Collectors;
 @Service
 public class S3Service {
     private static final Duration DEFAULT_URL_TTL = Duration.ofMinutes(15);
-
-    public record PresignedUpload(String url, Map<String, String> headers, Instant expiresAt) {}
-    public record StoredObject(long size, String contentType) {}
 
     private final String bucketName;
     private final S3Client s3Client;

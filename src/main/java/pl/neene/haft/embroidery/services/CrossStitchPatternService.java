@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import pl.neene.haft.embroidery.model.FavouritePatternId;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.repositories.CrossStitchPatternRepository;
 import pl.neene.haft.embroidery.repositories.FavouritePatternRepository;
+import pl.neene.haft.embroidery.repositories.PatternPopularityRepository;
 import pl.neene.haft.interaction.records.InteractionStats;
 import pl.neene.haft.interaction.service.InteractionStatsService;
 import pl.neene.haft.media.enums.MediaPurpose;
@@ -28,7 +30,6 @@ import pl.neene.haft.media.service.MediaService;
 import pl.neene.haft.users.records.BasicUserInfo;
 import pl.neene.haft.users.service.NeeNeUserService;
 
-import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 
@@ -42,6 +43,7 @@ public class CrossStitchPatternService {
     private final NeeNeUserService userService;
     private final InteractionStatsService statsService;
     private final FavouritePatternRepository favouriteRepository;
+    private final PatternPopularityRepository popularityRepository;
 
     @Transactional
     public CreatePatternResponse createPattern(CreatePatternRequest request, UUID userId) {
@@ -128,7 +130,7 @@ public class CrossStitchPatternService {
 
     public Page<BasicPatternInfo> getPopularPatternsPage(PopularityPeriod period, Pageable pageable, UUID userId) {
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
-        Page<CrossStitchPattern> page = crossStitchPatternRepository.findPopularPublicPatterns(period.since(Instant.now()), unsorted);
+        Page<CrossStitchPattern> page = popularityRepository.findPopularPublicPatterns(period, unsorted);
         return getBasicPatternInfos(userId, page);
     }
 
@@ -171,13 +173,17 @@ public class CrossStitchPatternService {
 
     @NonNull
     private Page<BasicPatternInfo> getBasicPatternInfos(UUID viewerId, Page<CrossStitchPattern> page) {
-        List<UUID> ids = page.getContent().stream().map(CrossStitchPattern::getId).toList();
+        return new PageImpl<>(toBasicPatternInfos(page.getContent(), viewerId), page.getPageable(), page.getTotalElements());
+    }
+
+    public List<BasicPatternInfo> toBasicPatternInfos(List<CrossStitchPattern> patterns, UUID viewerId) {
+        List<UUID> ids = patterns.stream().map(CrossStitchPattern::getId).toList();
         Map<UUID, InteractionStats> stats = statsService.forPatterns(ids, viewerId);
         Set<UUID> favourites = getFavouriteIds(viewerId, ids);
 
         Function<NeeNeUser, BasicUserInfo> toUserInfo = userService.basicUserInfoMapper(viewerId);
 
-        return page.map(entity -> new BasicPatternInfo(
+        return patterns.stream().map(entity -> new BasicPatternInfo(
                 entity.getId(),
                 entity.getTitle(),
                 toUserInfo.apply(entity.getCreator()),
@@ -185,7 +191,7 @@ public class CrossStitchPatternService {
                 stats.get(entity.getId()),
                 entity.getVisibility(),
                 favourites.contains(entity.getId())
-        ));
+        )).toList();
     }
 
     private Set<UUID> getFavouriteIds(UUID viewerId, Collection<UUID> patternIds) {

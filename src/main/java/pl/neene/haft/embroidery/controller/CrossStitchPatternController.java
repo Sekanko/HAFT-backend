@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import pl.neene.haft.embroidery.enums.PopularityPeriod;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.services.CrossStitchPatternService;
+import pl.neene.haft.embroidery.services.PatternRecommendationService;
 
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CrossStitchPatternController {
     private final CrossStitchPatternService crossStitchPatternService;
+    private final PatternRecommendationService recommendationService;
 
     @PostMapping("/create")
     public ResponseEntity<CreatePatternResponse> createPattern(
@@ -81,6 +83,14 @@ public class CrossStitchPatternController {
             @AuthenticationPrincipal UUID userId
     ){
         return ResponseEntity.ok(crossStitchPatternService.getPopularPatternsPage(period, pageable, userId));
+    }
+
+    @GetMapping("/for-you")
+    public ResponseEntity<Page<RecommendedPatternInfo>> getRecommendedPatterns(
+            @ParameterObject Pageable pageable,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(recommendationService.getForYouPage(pageable, userId));
     }
 
     @GetMapping("/favourites")

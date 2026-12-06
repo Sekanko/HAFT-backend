@@ -59,4 +59,16 @@ public class NeeNeUser {
 
     @Column(name = "show_real_name", nullable = false)
     private boolean showRealName = true;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_scheduled_at")
+    private Instant deletionScheduledAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

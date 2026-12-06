@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import pl.neene.haft.forum.enums.ForumGroupVisibility;
 import pl.neene.haft.forum.model.Post;
 import pl.neene.haft.forum.model.PostAttachmentView;
 import pl.neene.haft.forum.model.PostView;
@@ -125,4 +124,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             @Param("userId") UUID userId,
             Pageable pageable
     );
+
+    @Query("SELECT p.id FROM Post p WHERE p.author.id = :authorId")
+    List<UUID> findIdsByAuthorId(@Param("authorId") UUID authorId);
 }

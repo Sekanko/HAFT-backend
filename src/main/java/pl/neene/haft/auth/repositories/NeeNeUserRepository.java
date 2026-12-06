@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.neene.haft.auth.model.NeeNeUser;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,13 +31,14 @@ public interface NeeNeUserRepository extends JpaRepository<NeeNeUser, UUID> {
                    ))
             )) AS names_visible
         ) v
-        WHERE lower(u.username) LIKE (lower(:q) || '%')
+        WHERE u.deleted_at IS NULL
+          AND (lower(u.username) LIKE (lower(:q) || '%')
            OR lower(:q) <% lower(u.username)
            OR (v.names_visible AND (
                    lower(u.first_name) LIKE (lower(:q) || '%')
                 OR lower(u.last_name)  LIKE (lower(:q) || '%')
                 OR lower(:q) <% (lower(u.first_name) || ' ' || lower(u.last_name))
-              ))
+              )))
         ORDER BY
             (lower(u.username) = lower(:q)) DESC,
             greatest(
@@ -46,4 +49,15 @@ public interface NeeNeUserRepository extends JpaRepository<NeeNeUser, UUID> {
             ) DESC
         """, nativeQuery = true)
     Slice<NeeNeUser> search(@Param("q") String q, @Param("viewerId") UUID viewerId, Pageable pageable);
+
+    boolean existsByIdAndDeletedAtIsNull(UUID id);
+
+    @Query("""
+        SELECT u.id
+        FROM NeeNeUser u
+        WHERE u.deletionScheduledAt <= :now
+          AND u.deletedAt IS NULL
+        ORDER BY u.deletionScheduledAt
+    """)
+    List<UUID> findIdsDueForDeletion(@Param("now") Instant now, Pageable pageable);
 }

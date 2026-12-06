@@ -15,6 +15,7 @@ public record CrossStitchPatternResponse(
         int canvasWidth,
         int canvasDensity,
         ObjectS3Url objectS3Url,
-        InteractionStats interactions
+        InteractionStats interactions,
+        boolean isFavourite
 ) {
 }

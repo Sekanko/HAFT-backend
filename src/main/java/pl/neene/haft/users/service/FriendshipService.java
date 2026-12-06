@@ -29,7 +29,7 @@ public class FriendshipService {
     public AddFriendResponse createFriendRequest(AddFriendRequest addFriendRequest, UUID senderId) {
         UUID receiverId = addFriendRequest.receiverId();
 
-        if (!neeNeUserRepository.existsById(receiverId)){
+        if (!neeNeUserRepository.existsByIdAndDeletedAtIsNull(receiverId)){
             log.warn("Someone tried to send friend request to non-existing user {}", receiverId);
             throw new UserDoesNotExist("User with provided id doesn't exist");
         }

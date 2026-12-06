@@ -12,6 +12,7 @@ import pl.neene.haft.interaction.model.TargetCountView;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public interface CommentRepository extends JpaRepository<Comment, UUID> {
@@ -106,4 +107,21 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
     GROUP BY c.pattern.id
     """)
     List<TargetCountView> countByPatterns(@Param("patternIds") Collection<UUID> patternIds);
+
+    @Query("""
+        SELECT c.pattern.creator.id AS targetId, COUNT(c) AS count
+        FROM Comment c
+        WHERE c.author.id = :userId
+          AND c.pattern.creator.id <> :userId
+        GROUP BY c.pattern.creator.id
+    """)
+    List<TargetCountView> countUserPatternCommentsByCreator(@Param("userId") UUID userId);
+
+    @Query("""
+        SELECT DISTINCT c.pattern.id
+        FROM Comment c
+        WHERE c.author.id = :userId
+          AND c.pattern.id IN :patternIds
+    """)
+    Set<UUID> findCommentedPatternIdsAmong(@Param("userId") UUID userId, @Param("patternIds") Collection<UUID> patternIds);
 }

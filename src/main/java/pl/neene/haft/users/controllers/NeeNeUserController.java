@@ -1,18 +1,23 @@
 package pl.neene.haft.users.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
-import io.swagger.v3.oas.annotations.Operation;
-import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import pl.neene.haft.auth.records.MessageResponse;
+import pl.neene.haft.users.records.AccountDeletionRequest;
+import pl.neene.haft.users.records.AccountDeletionResponse;
 import pl.neene.haft.users.records.MyProfileResponse;
 import pl.neene.haft.users.records.OnlineUsersResponse;
 import pl.neene.haft.users.records.UserProfileResponse;
 import pl.neene.haft.users.records.UsersSliceResponse;
+import pl.neene.haft.users.service.AccountDeletionService;
 import pl.neene.haft.users.service.NeeNeUserService;
 
 import java.util.Set;
@@ -23,11 +28,34 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class NeeNeUserController {
     private final NeeNeUserService userService;
+    private final AccountDeletionService accountDeletionService;
 
     @GetMapping("/me")
     public ResponseEntity<MyProfileResponse> getMyProfile(@AuthenticationPrincipal UUID userId) {
         MyProfileResponse profile = userService.getMyProfile(userId);
         return ResponseEntity.status(HttpStatus.OK).body(profile);
+    }
+
+    @PostMapping("/me/deletion")
+    @Operation(
+            summary = "Schedule deletion of my account",
+            description = """
+                    Requires the current password. The account is deleted after a grace period
+                    (`deletionScheduledAt`), until then it works normally and the deletion can be cancelled.
+                    The user gets an email about the decision.
+                    """
+    )
+    public ResponseEntity<AccountDeletionResponse> requestAccountDeletion(
+            @AuthenticationPrincipal UUID userId,
+            @Valid @RequestBody AccountDeletionRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(accountDeletionService.requestDeletion(userId, request.password()));
+    }
+
+    @DeleteMapping("/me/deletion")
+    @Operation(summary = "Cancel the scheduled deletion of my account")
+    public ResponseEntity<MessageResponse> cancelAccountDeletion(@AuthenticationPrincipal UUID userId) {
+        return ResponseEntity.ok(accountDeletionService.cancelDeletion(userId));
     }
 
     @GetMapping("/online")

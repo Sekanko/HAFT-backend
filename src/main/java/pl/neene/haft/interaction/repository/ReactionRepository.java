@@ -1,13 +1,18 @@
 package pl.neene.haft.interaction.repository;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import pl.neene.haft.embroidery.model.PatternUserView;
 import pl.neene.haft.interaction.model.Reaction;
 import pl.neene.haft.interaction.model.ReactionCountView;
+import pl.neene.haft.interaction.model.TargetCountView;
 import pl.neene.haft.interaction.model.TargetReactionCountView;
 import pl.neene.haft.interaction.model.TargetReactionView;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -63,4 +68,31 @@ public interface ReactionRepository extends JpaRepository<Reaction, UUID> {
         WHERE r.user.id = :userId AND r.pattern.id IN :patternIds
     """)
     List<TargetReactionView> findUserReactionsOnPatterns(@Param("userId") UUID userId, @Param("patternIds") Collection<UUID> patternIds);
+
+    @Query("""
+        SELECT r.pattern.id AS patternId, r.user.id AS userId
+        FROM Reaction r
+        WHERE r.user.id IN :userIds
+          AND r.pattern IS NOT NULL
+          AND r.createdAt >= :since
+        ORDER BY r.createdAt DESC
+    """)
+    List<PatternUserView> findPatternReactionsByUsersSince(
+            @Param("userIds") Collection<UUID> userIds,
+            @Param("since") Instant since,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT r.pattern.creator.id AS targetId, COUNT(r) AS count
+        FROM Reaction r
+        WHERE r.user.id = :userId
+          AND r.pattern.creator.id <> :userId
+        GROUP BY r.pattern.creator.id
+    """)
+    List<TargetCountView> countUserPatternReactionsByCreator(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM Reaction r WHERE r.user.id = :userId")
+    int deleteAllByUser(@Param("userId") UUID userId);
 }

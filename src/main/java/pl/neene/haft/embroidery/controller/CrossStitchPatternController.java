@@ -9,8 +9,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import pl.neene.haft.embroidery.enums.PopularityPeriod;
 import pl.neene.haft.embroidery.records.*;
 import pl.neene.haft.embroidery.services.CrossStitchPatternService;
+import pl.neene.haft.embroidery.services.PatternRecommendationService;
 
 import java.util.UUID;
 
@@ -19,6 +21,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CrossStitchPatternController {
     private final CrossStitchPatternService crossStitchPatternService;
+    private final PatternRecommendationService recommendationService;
 
     @PostMapping("/create")
     public ResponseEntity<CreatePatternResponse> createPattern(
@@ -71,6 +74,47 @@ public class CrossStitchPatternController {
     ){
         Page<BasicPatternInfo> patterns = crossStitchPatternService.getMyPattersPage(pageable, userId);
         return ResponseEntity.status(HttpStatus.OK).body(patterns);
+    }
+
+    @GetMapping("/popular")
+    public ResponseEntity<Page<BasicPatternInfo>> getPopularPatterns(
+            @RequestParam(defaultValue = "WEEK") PopularityPeriod period,
+            @ParameterObject Pageable pageable,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.getPopularPatternsPage(period, pageable, userId));
+    }
+
+    @GetMapping("/for-you")
+    public ResponseEntity<Page<RecommendedPatternInfo>> getRecommendedPatterns(
+            @ParameterObject Pageable pageable,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(recommendationService.getForYouPage(pageable, userId));
+    }
+
+    @GetMapping("/favourites")
+    public ResponseEntity<Page<BasicPatternInfo>> getFavouritePatterns(
+            @AuthenticationPrincipal UUID userId,
+            @ParameterObject Pageable pageable
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.getFavouritesPage(pageable, userId));
+    }
+
+    @PutMapping("/{patternId}/favourite")
+    public ResponseEntity<FavouritePatternResponse> addToFavourites(
+            @PathVariable UUID patternId,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.addToFavourites(patternId, userId));
+    }
+
+    @DeleteMapping("/{patternId}/favourite")
+    public ResponseEntity<FavouritePatternResponse> removeFromFavourites(
+            @PathVariable UUID patternId,
+            @AuthenticationPrincipal UUID userId
+    ){
+        return ResponseEntity.ok(crossStitchPatternService.removeFromFavourites(patternId, userId));
     }
 
     @GetMapping("/user/{authorId}")

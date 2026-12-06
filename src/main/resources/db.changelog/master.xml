@@ -24,4 +24,9 @@
     <include file="db.changelog/changes/017-post-attachments.sql"/>
     <include file="db.changelog/changes/018-chat-message-attachments.sql"/>
     <include file="db.changelog/changes/019-pattern-files-as-media.sql"/>
+    <include file="db.changelog/changes/020-create-favourite-pattern-table.sql"/>
+    <include file="db.changelog/changes/021-add-popularity-indexes.sql"/>
+    <include file="db.changelog/changes/022-add-recommendation-indexes.sql"/>
+    <include file="db.changelog/changes/023-create-pattern-popularity-table.sql"/>
+    <include file="db.changelog/changes/024-email-verification-password-reset-and-account-deletion.sql"/>
 </databaseChangeLog>

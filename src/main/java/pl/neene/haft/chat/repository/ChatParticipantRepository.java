@@ -8,9 +8,9 @@ import pl.neene.haft.chat.model.ChatParticipant;
 import pl.neene.haft.chat.model.ChatParticipantId;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.List;
 
 public interface ChatParticipantRepository extends JpaRepository<ChatParticipant, ChatParticipantId> {
     Optional<ChatParticipant> findByUser_IdAndChatRoom_Id(UUID userId, UUID chatRoomId);
